@@ -107,7 +107,7 @@ Trivy script ──▶ trivy.prom ──▶ Node Exporter (web-01:9100)
 
 ```text
 Falco ──▶ /var/log/falco/events.json ──┐
-                                       ├──▶ Grafana Alloy (web-01) ──HTTP POST──▶ Loki (monitor:3100) ◀── Grafana
+                                       ├──▶ Alloy (web-01) ──POST──▶ Loki (monitor:3100) ◀── Grafana
 Trivy ──▶ /var/log/trivy/findings.log ─┘
 ```
 

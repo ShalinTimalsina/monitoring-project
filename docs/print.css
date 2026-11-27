@@ -1,28 +1,298 @@
-@page { size: A4; margin: 17mm 17mm 16mm 17mm;
-  @bottom-center { content: "Security Monitoring — WEB-01 + MONITOR   •   " counter(page); color: #708397; font-size: 8pt; }}
-html {font-size: 10pt;}
-body {font-family: "DejaVu Sans", "Liberation Sans", sans-serif; line-height: 1.47; color: #213448; max-width: none;}
-h1,h2,h3 {font-family:"DejaVu Sans",sans-serif; color:#17334e; line-height:1.2; page-break-after:avoid;}
-h1 {font-size:23pt; margin-top:0; margin-bottom:13pt; padding-bottom:10pt; border-bottom:3px solid #117e91;}
-h2 {font-size:14.5pt; margin-top:21pt; margin-bottom:9pt; padding-bottom:4pt; border-bottom:1px solid #d6e1ea;}
-h3 {font-size:11.2pt; margin-top:13pt; margin-bottom:6pt; color:#117e91;}
-p {margin: 5pt 0 7pt;}
-strong {color:#153a56;}
-a {color:#0d6b82; text-decoration:none;}
-img {max-width:100%;height:auto;}
-figure {margin:11pt 0;}
-blockquote {padding: 8pt 10pt; margin:10pt 0; border-left:3pt solid #117e91; background:#edf7f8; color:#23465c; page-break-inside:avoid;}
-blockquote p {margin:3pt 0;}
-ul,ol {padding-left:16pt;}
-li {margin:3pt 0;}
-table {width:100%; border-collapse:collapse; margin:12pt 0; font-size:8.6pt; page-break-inside:auto;}
-tr {page-break-inside:avoid;}
-th {background:#e7f0f5;color:#18354d;text-align:left;font-weight:700;border-bottom:1pt solid #a9c0cf;}
-td,th {padding:6pt 7pt; border-bottom:.5pt solid #d9e2e8; vertical-align:top; overflow-wrap:anywhere;}
-code {font-family:"DejaVu Sans Mono",monospace;font-size:.87em; background:#edf2f6; padding:1pt 2pt; border-radius:3pt;}
-pre, pre.sourceCode {font-family:"DejaVu Sans Mono",monospace; font-size:7.7pt; line-height:1.38; background:#f3f7fa; border: .75pt solid #ccdbe5; border-left:3pt solid #348e9d; border-radius:5pt; padding:9pt 10pt; margin:10pt 0; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; page-break-inside:auto;}
-pre code {background:transparent; padding:0; border:none; font-size:inherit;}
-code span {white-space:pre-wrap;}
-hr {height:.5pt; background:#d3dee7; border:0;margin:16pt 0;}
-#toc {font-size:9pt;}
-@media print { h2,h3 {break-after:avoid;} img {break-inside:avoid;} }
+@page {
+  size: A4;
+  margin: 18mm 18mm 18mm 18mm;
+  @bottom-center {
+    content: "Centralized Security Monitoring — Two-VM Guide   •   Page " counter(page) " of " counter(pages);
+    color: #64748b;
+    font-family: "Segoe UI", "DejaVu Sans", "Liberation Sans", sans-serif;
+    font-size: 8.5pt;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 10.5pt;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  font-family: "Segoe UI", "DejaVu Sans", "Liberation Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.58;
+  color: #1e293b;
+  background: #ffffff;
+  margin: 0;
+}
+
+h1, h2, h3, h4 {
+  font-family: "Segoe UI", "DejaVu Sans", "Liberation Sans", sans-serif;
+  color: #0f2942;
+  line-height: 1.25;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+h1 {
+  font-size: 22pt;
+  font-weight: 700;
+  margin-top: 0;
+  margin-bottom: 10pt;
+  padding-bottom: 10pt;
+  border-bottom: 3pt solid #0e7490;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 15pt;
+  font-weight: 700;
+  margin-top: 24pt;
+  margin-bottom: 10pt;
+  padding-bottom: 5pt;
+  border-bottom: 1.5pt solid #cbd5e1;
+  color: #0f2942;
+}
+
+h3 {
+  font-size: 11.8pt;
+  font-weight: 600;
+  margin-top: 18pt;
+  margin-bottom: 7pt;
+  color: #0e7490;
+}
+
+p {
+  margin: 6pt 0 8pt;
+  orphans: 3;
+  widows: 3;
+}
+
+strong {
+  color: #0f2942;
+  font-weight: 600;
+}
+
+a {
+  color: #0284c7;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+ul, ol {
+  padding-left: 18pt;
+  margin: 6pt 0 10pt;
+}
+
+li {
+  margin: 4pt 0;
+  line-height: 1.52;
+}
+
+li > ul, li > ol {
+  margin: 3pt 0 5pt;
+}
+
+blockquote {
+  padding: 9pt 12pt;
+  margin: 10pt 0 12pt;
+  border-left: 3.5pt solid #0e7490;
+  background: #f0f9ff;
+  border-radius: 0 5pt 5pt 0;
+  color: #1e3a5f;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+blockquote p {
+  margin: 3pt 0;
+}
+
+/* Table of Contents box */
+.toc-list {
+  background: #f8fafc;
+  border: 1pt solid #e2e8f0;
+  border-radius: 6pt;
+  padding: 12pt 18pt 12pt 30pt;
+  margin: 10pt 0 16pt;
+  columns: 2;
+  column-gap: 24pt;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.toc-list li {
+  margin: 4.5pt 0;
+  padding-right: 4pt;
+  break-inside: avoid;
+  font-size: 9.8pt;
+}
+
+.toc-list a {
+  color: #0f2942;
+  font-weight: 500;
+  border-bottom: 1px dotted #94a3b8;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 11pt 0 14pt;
+  font-size: 9.2pt;
+  page-break-inside: auto;
+  border: 1pt solid #cbd5e1;
+}
+
+thead {
+  display: table-header-group;
+}
+
+tr {
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+th {
+  background: #e0f2fe;
+  color: #0f2942;
+  text-align: left;
+  font-weight: 700;
+  border-bottom: 1.5pt solid #94a3b8;
+  padding: 7pt 9pt;
+}
+
+td {
+  padding: 6.5pt 9pt;
+  border-bottom: 0.75pt solid #e2e8f0;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+td code {
+  overflow-wrap: anywhere;
+}
+
+tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+/* Inline code & code blocks */
+code {
+  font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace;
+  font-size: 0.88em;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 1.5pt 4pt;
+  border-radius: 3pt;
+  border: 0.5pt solid #e2e8f0;
+}
+
+pre {
+  font-family: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", monospace;
+  font-size: 8.1pt;
+  line-height: 1.45;
+  background: #f8fafc;
+  border: 0.75pt solid #cbd5e1;
+  border-left: 3.5pt solid #0e7490;
+  border-radius: 5pt;
+  padding: 9pt 10pt;
+  margin: 9pt 0 12pt;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+pre code {
+  background: transparent;
+  padding: 0;
+  border: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Figures & Screenshots */
+figure.lab-figure {
+  margin: 12pt 0 15pt;
+  padding: 8pt 10pt;
+  background: #f8fafc;
+  border: 0.75pt solid #dbe3ec;
+  border-radius: 6pt;
+  text-align: center;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+figure.lab-figure img {
+  display: block;
+  max-width: 100%;
+  max-height: 112mm;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 3pt;
+}
+
+figure.lab-figure.arch-figure img {
+  max-height: 135mm;
+}
+
+figure.lab-figure figcaption {
+  margin-top: 6pt;
+  font-size: 9pt;
+  color: #475569;
+  font-style: italic;
+  line-height: 1.4;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+hr {
+  height: 0.75pt;
+  background: #e2e8f0;
+  border: 0;
+  margin: 18pt 0;
+}
+
+@media print {
+  hr {
+    display: none;
+  }
+  h2.section-break {
+    page-break-before: always;
+    break-before: page;
+    margin-top: 0;
+  }
+  .mermaid-source {
+    display: none;
+  }
+  h2, h3 {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+  figure.lab-figure, blockquote, pre {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+
+@media screen {
+  body {
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: 28px 28px 64px;
+  }
+  table {
+    display: table;
+  }
+}
