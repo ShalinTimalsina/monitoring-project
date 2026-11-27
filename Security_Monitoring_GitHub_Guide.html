@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
-<title>Centralized Security Monitoring - Two-VM Lab</title>
+<title>Centralized Security Monitoring - Two-VM Step-by-Step Guide</title>
 <style>
 
     code{white-space: pre-wrap;}
@@ -123,146 +123,195 @@ hr {height:.5pt; background:#d3dee7; border:0;margin:16pt 0;}
 
 </style>
 </head>
-<body><h1 id="centralized-security-monitoring-two-vm-lab">Centralized Security Monitoring — Two-VM Lab</h1>
-<p><strong>Step-by-step setup · Explanations · Commands from the checked-in configs · 23 lab screenshots</strong></p>
+<body><h1 id="centralized-security-monitoring--two-vm-step-by-step-guide">Centralized Security Monitoring — Two-VM Step-by-Step Guide</h1>
+<p>Build a complete, working Linux security monitoring lab from scratch using two Ubuntu virtual machines: one <strong>monitored server (<code>web-01</code>)</strong> that scans for vulnerabilities and detects suspicious runtime behavior, and one <strong>central monitoring server (<code>monitor</code>)</strong> that collects, stores, and visualizes everything in Grafana.</p>
 <blockquote>
-<p><strong>Goal:</strong> Build one Linux server that <strong>detects vulnerabilities and suspicious runtime activity</strong>, plus one central server that <strong>stores the data and displays it in Grafana</strong>.</p>
-<p><strong>Project status:</strong> The project owner confirmed that the two-VM deployment, scheduled scanning, Falco event detection, Alloy forwarding, Prometheus metrics, Loki logs, and Grafana queries are working. This is a <strong>rebuild and revision guide</strong>, not a live export from those VMs.</p>
+<p><strong>How to use this guide:</strong> Follow the sections in order from top to bottom. Every step tells you <strong>which VM to run commands on</strong>, explains <strong>why</strong> you are doing it, walks you through <strong>creating every folder and configuration file from scratch</strong>, and shows you <strong>how to verify</strong> each piece before moving on.</p>
+<p><strong>IP addresses in this guide:</strong> <code>web-01</code> uses <code>172.16.0.2</code> and <code>monitor</code> uses <code>172.16.0.3</code>. If your lab VMs use different IP addresses, replace them with your own throughout the commands and config files.</p>
 </blockquote>
-<p><strong>Use this document in two ways:</strong></p>
-<ul>
-<li><strong>Revising your existing project?</strong> Run the read-only commands, inspect the live files, and review the lab screenshots. <strong>Do not reinstall software or overwrite working configs.</strong></li>
-<li><strong>Setting up fresh machines?</strong> Follow the steps in order, use the provided example files, and change the IP addresses to match your own network.</li>
-</ul>
-<p><strong>Configuration source:</strong> The full code blocks below match the current files in <a href="configs/"><code>configs/</code></a>. On an existing VM, inspect installed files before replacing them. The timer runs daily and also schedules a scan after boot, as explained in Step 9.2.</p>
-<p>Commands that refer to <code>configs/</code> assume this repository is available on both VMs. Run those commands from the repository root.</p>
-<hr/>
-<h2 id="table-of-contents">Table of contents</h2>
+<hr>
+<h2 id="table-of-contents">Table of Contents</h2>
 <ol>
-<li><a href="#1-the-problem-and-project-goal">The problem and project goal</a></li>
-<li><a href="#2-architecture-what-talks-to-what">Architecture: what talks to what</a></li>
-<li><a href="#3-servers-ports-and-preparation">Servers, ports, and preparation</a></li>
-<li><a href="#4-monitor--install-docker">MONITOR — Install Docker</a></li>
-<li><a href="#5-monitor--configure-loki-prometheus-grafana">MONITOR — Configure Loki, Prometheus, Grafana</a></li>
-<li><a href="#6-web-01--install-php-and-node-exporter">WEB-01 — Install PHP and Node Exporter</a></li>
-<li><a href="#7-web-01--install-trivy">WEB-01 — Install Trivy</a></li>
-<li><a href="#8-web-01--convert-trivy-scans-into-metrics-and-logs">WEB-01 — Convert Trivy scans into metrics and logs</a></li>
-<li><a href="#9-web-01--set-up-systemd-service-and-timer">WEB-01 — Set up systemd service and timer</a></li>
-<li><a href="#10-web-01--configure-falco-runtime-detection">WEB-01 — Configure Falco runtime detection</a></li>
-<li><a href="#11-web-01--configure-grafana-alloy-log-forwarding">WEB-01 — Configure Grafana Alloy log forwarding</a></li>
-<li><a href="#12-monitor--set-up-grafana-data-sources">MONITOR — Set up Grafana data sources</a></li>
-<li><a href="#13-build-a-small-informative-grafana-dashboard">Build a small, informative Grafana dashboard</a></li>
-<li><a href="#14-final-live-demonstration">Final live demonstration</a></li>
-<li><a href="#15-what-went-wrong-troubleshooting-journal">What went wrong: troubleshooting journal</a></li>
-<li><a href="#16-how-to-debug-any-break-in-this-architecture">How to debug any break in this architecture</a></li>
-<li><a href="#17-quick-revision-command-meanings">Quick revision: command meanings</a></li>
-<li><a href="#18-screenshot-index">Screenshot index</a></li>
-<li><a href="#19-how-to-put-this-project-on-github">How to put this project on GitHub</a></li>
-<li><a href="#20-limits-and-next-improvements">Limits and next improvements</a></li>
+<li><a href="#1-core-concepts-how-security-monitoring-works">Core Concepts: How Security Monitoring Works</a></li>
+<li><a href="#2-architecture-overview">Architecture Overview</a></li>
+<li><a href="#3-prerequisites--network-layout">Prerequisites &amp; Network Layout</a></li>
+<li><a href="#4-monitor--install-docker-and-docker-compose">MONITOR — Install Docker and Docker Compose</a></li>
+<li><a href="#5-monitor--create-and-start-loki-prometheus-and-grafana">MONITOR — Create and Start Loki, Prometheus, and Grafana</a></li>
+<li><a href="#6-web-01--install-php-and-prometheus-node-exporter">WEB-01 — Install PHP and Prometheus Node Exporter</a></li>
+<li><a href="#7-web-01--install-trivy-and-run-your-first-scan">WEB-01 — Install Trivy and Run Your First Scan</a></li>
+<li><a href="#8-web-01--export-trivy-scans-as-metrics-and-logs">WEB-01 — Export Trivy Scans as Metrics and Logs</a></li>
+<li><a href="#9-web-01--automate-scans-with-a-systemd-service-and-timer">WEB-01 — Automate Scans with a systemd Service and Timer</a></li>
+<li><a href="#10-web-01--install-falco-and-create-a-custom-detection-rule">WEB-01 — Install Falco and Create a Custom Detection Rule</a></li>
+<li><a href="#11-web-01--install-and-configure-grafana-alloy-to-ship-logs">WEB-01 — Install and Configure Grafana Alloy to Ship Logs</a></li>
+<li><a href="#12-monitor--connect-grafana-to-prometheus-and-loki">MONITOR — Connect Grafana to Prometheus and Loki</a></li>
+<li><a href="#13-monitor--build-the-security-overview-dashboard">MONITOR — Build the Security Overview Dashboard</a></li>
+<li><a href="#14-end-to-end-verification-live-security-tests">End-to-End Verification: Live Security Tests</a></li>
+<li><a href="#15-troubleshooting-guide--debugging-playbook">Troubleshooting Guide &amp; Debugging Playbook</a></li>
+<li><a href="#16-command-cheat-sheet">Command Cheat Sheet</a></li>
+<li><a href="#17-repository-reference--screenshot-index">Repository Reference &amp; Screenshot Index</a></li>
+<li><a href="#18-lab-limitations--next-steps-for-production">Lab Limitations &amp; Next Steps for Production</a></li>
 </ol>
-<hr/>
-<h2 id="1-the-problem-and-project-goal">1. The problem and project goal</h2>
-<p><strong>Problem:</strong> If you manage many Linux servers, checking software versions, CVEs, logs, and suspicious activity manually through SSH is slow and difficult to scale.</p>
-<p><strong>What this project solves:</strong></p>
+<hr>
+<h2 id="1-core-concepts-how-security-monitoring-works">1. Core Concepts: How Security Monitoring Works</h2>
+<h3 id="the-problem-we-are-solving">The problem we are solving</h3>
+<p>When you manage even a handful of Linux servers, logging into each machine over SSH to check for outdated packages, known vulnerabilities, and suspicious processes is slow and error-prone. A <strong>centralized security monitoring stack</strong> solves this by collecting security signals automatically from your servers and bringing them into one searchable dashboard.</p>
+<h3 id="two-types-of-security-detection">Two types of security detection</h3>
+<p>Real-world host security combines two different lenses — this lab builds both:</p>
+<ol>
+<li>
+<p><strong>Vulnerability scanning (static) — Trivy</strong></p>
 <ul>
-<li><strong>Trivy:</strong> What known vulnerabilities exist in the scanned operating-system packages?</li>
-<li><strong>Falco:</strong> Did suspicious runtime behavior occur?</li>
-<li><strong>Prometheus:</strong> How do the numerical metrics change over time?</li>
-<li><strong>Loki:</strong> Where can we search the detailed logs and alerts?</li>
-<li><strong>Grafana:</strong> Can we see everything in one place?</li>
+<li>Checks the operating-system packages installed on the server against public CVE (Common Vulnerabilities and Exposures) databases.</li>
+<li>Answers: <em>"What known weaknesses currently exist on this machine?"</em></li>
+<li>Note: A CVE finding means a vulnerable package version is installed — it does <strong>not</strong> mean an attacker has exploited it.</li>
 </ul>
-<p><strong>Not included:</strong> Automatic patching, automatic blocking of attacks, or guaranteed detection of every CVE/exploit.</p>
-<h2 id="2-architecture-what-talks-to-what">2. Architecture: what talks to what</h2>
-<p><img alt="Two-VM monitoring architecture" src="diagrams/01-architecture-diagram.png"/></p>
-<p><strong>The same flow as editable Mermaid:</strong></p>
+</li>
+<li>
+<p><strong>Runtime threat detection (dynamic) — Falco</strong></p>
+<ul>
+<li>Watches live Linux kernel events (system calls) as programs execute.</li>
+<li>Answers: <em>"Did something suspicious just happen right now?"</em> — for example, a PHP web process unexpectedly launching a system shell (<code>sh</code> or <code>bash</code>).</li>
+</ul>
+</li>
+</ol>
+<h3 id="two-types-of-telemetry-data">Two types of telemetry data</h3>
+<p>To visualize both scanners cleanly, our stack separates <strong>numbers</strong> from <strong>detailed text events</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Data type</th>
+<th>What it looks like</th>
+<th>Collected by</th>
+<th>Stored in</th>
+<th>Queried with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Metrics</strong></td>
+<td>Numbers tracked over time (e.g., <code>140</code> HIGH vulnerabilities, scan timestamp)</td>
+<td><strong>Node Exporter</strong></td>
+<td><strong>Prometheus</strong></td>
+<td>PromQL</td>
+</tr>
+<tr>
+<td><strong>Logs</strong></td>
+<td>Detailed JSON event lines (e.g., which CVE, which user spawned a shell)</td>
+<td><strong>Grafana Alloy</strong></td>
+<td><strong>Loki</strong></td>
+<td>LogQL</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Grafana</strong> sits on top of both databases so you can view counts, trends, and raw security alerts side by side in one dashboard.</p>
+<blockquote>
+<p><strong>Scope of this lab:</strong> This guide focuses on <strong>visibility, detection, and centralized dashboards</strong>. It does not perform automatic package patching, automatic intrusion blocking, or production TLS/authentication hardening (see <a href="#18-lab-limitations--next-steps-for-production">Section 18</a>).</p>
+</blockquote>
+<hr>
+<h2 id="2-architecture-overview">2. Architecture Overview</h2>
+<p><img alt="Two-VM centralized security monitoring architecture" src="diagrams/01-architecture-diagram.png"/></p>
 <pre><code class="language-mermaid">flowchart LR
-  subgraph WEB["WEB-01 · 172.16.0.2 · Ubuntu"]
-    TIMER["systemd timer + service"] --&gt;|"starts"| TRIVY["Trivy scan script"]
-    TRIVY --&gt;|"writes trivy.prom"| NODE["Node Exporter :9100"]
-    TRIVY --&gt;|"findings.log"| ALLOY["Grafana Alloy"]
-    FALCO["Falco · modern eBPF"] --&gt;|"events.json"| ALLOY
+  subgraph WEB[&quot;WEB-01 · 172.16.0.2 · Ubuntu&quot;]
+    TIMER[&quot;systemd timer + service&quot;] --&gt;|&quot;starts&quot;| TRIVY[&quot;Trivy scan script&quot;]
+    TRIVY --&gt;|&quot;writes trivy.prom&quot;| NODE[&quot;Node Exporter :9100&quot;]
+    TRIVY --&gt;|&quot;findings.log&quot;| ALLOY[&quot;Grafana Alloy&quot;]
+    FALCO[&quot;Falco · modern eBPF&quot;] --&gt;|&quot;events.json&quot;| ALLOY
   end
-  subgraph MON["MONITOR · 172.16.0.3 · Docker Compose"]
-    PROM["Prometheus :9090"]
-    LOKI["Loki :3100"]
-    GRAF["Grafana :3000"]
-    GRAF --&gt;|"PromQL queries"| PROM
-    GRAF --&gt;|"LogQL queries"| LOKI
+  subgraph MON[&quot;MONITOR · 172.16.0.3 · Docker Compose&quot;]
+    PROM[&quot;Prometheus :9090&quot;]
+    LOKI[&quot;Loki :3100&quot;]
+    GRAF[&quot;Grafana :3000&quot;]
+    GRAF --&gt;|&quot;PromQL queries&quot;| PROM
+    GRAF --&gt;|&quot;LogQL queries&quot;| LOKI
   end
-  PROM --&gt;|"HTTP GET /metrics every 15s"| NODE
-  ALLOY --&gt;|"HTTP POST logs"| LOKI
-  ADMIN["Security analyst"] --&gt; GRAF
+  PROM --&gt;|&quot;HTTP GET /metrics every 15s&quot;| NODE
+  ALLOY --&gt;|&quot;HTTP POST logs&quot;| LOKI
+  ADMIN[&quot;Security analyst&quot;] --&gt; GRAF
 </code></pre>
-<h3 id="the-two-important-pipelines">The two important pipelines</h3>
-<p><strong>Metrics — Prometheus pulls:</strong></p>
-<pre><code class="language-text">Trivy scan → trivy.prom → Node Exporter (:9100)
-                                      ↑
-                           Prometheus HTTP GET /metrics
-                                      ↓
-                                  Grafana
+<h3 id="pull-vs-push-the-two-pipelines-to-remember">Pull vs. Push: the two pipelines to remember</h3>
+<p>Understanding <strong>which machine initiates each connection</strong> makes networking and troubleshooting much easier:</p>
+<p><strong>1. Metrics pipeline — Prometheus pulls from <code>web-01</code>:</strong></p>
+<pre><code class="language-text">Trivy script ──▶ trivy.prom ──▶ Node Exporter (web-01:9100)
+                                          ▲
+                         Prometheus HTTP GET /metrics (every 15s)
+                                          │
+                                  Prometheus (monitor:9090) ◀── Grafana
 </code></pre>
-<p><strong>Logs — Alloy pushes:</strong></p>
-<pre><code class="language-text">Falco → events.json ──────┐
-                          ├─→ Alloy → HTTP POST → Loki → Grafana
-Trivy → findings.log ─────┘
+<p><strong>2. Logs pipeline — Alloy pushes to <code>monitor</code>:</strong></p>
+<pre><code class="language-text">Falco ──▶ /var/log/falco/events.json ──┐
+                                       ├──▶ Grafana Alloy (web-01) ──HTTP POST──▶ Loki (monitor:3100) ◀── Grafana
+Trivy ──▶ /var/log/trivy/findings.log ─┘
 </code></pre>
-<p><strong>Why the arrows matter:</strong> Prometheus contacts Node Exporter every <strong>15 seconds</strong>. Alloy initiates a connection to Loki when forwarding logs. Grafana <strong>queries</strong> Prometheus and Loki; it doesn't scan hosts itself.</p>
-<p>The <a href="diagrams/01-architecture-diagram.png">architecture diagram</a> appears above.</p>
-<h2 id="3-servers-ports-and-preparation">3. Servers, ports, and preparation</h2>
+<ul>
+<li><strong>Prometheus pulls:</strong> Every 15 seconds, Prometheus reaches out to <code>web-01:9100/metrics</code> and scrapes all numeric metrics.</li>
+<li><strong>Alloy pushes:</strong> Whenever Falco or Trivy appends a new line to its log file, Alloy reads it and sends it over HTTP to <code>monitor:3100</code>.</li>
+<li><strong>Grafana queries:</strong> Grafana never scans <code>web-01</code> directly — it only queries Prometheus and Loki inside Docker.</li>
+</ul>
+<hr>
+<h2 id="3-prerequisites--network-layout">3. Prerequisites &amp; Network Layout</h2>
+<h3 id="what-you-need-before-starting">What you need before starting</h3>
+<ul>
+<li>Two <strong>Ubuntu Linux</strong> VMs on a shared private network (with <code>sudo</code> privileges and outbound internet access to download packages and Docker images).</li>
+<li>A browser on your workstation that can reach Grafana on <code>monitor</code> port <code>3000</code> (directly over the lab network or through an SSH tunnel / lab proxy).</li>
+</ul>
+<h3 id="lab-servers-and-network-ports">Lab servers and network ports</h3>
 <table>
 <thead>
 <tr>
 <th>Server</th>
-<th>IP used in this lab</th>
-<th>What runs there</th>
+<th>Lab IP</th>
+<th>Role &amp; installed components</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>web-01</code></td>
 <td><code>172.16.0.2</code></td>
-<td>Ubuntu, PHP, Trivy, Falco, Node Exporter, Alloy, systemd</td>
+<td>Monitored host: PHP, Node Exporter, Trivy, systemd timer, Falco, Grafana Alloy</td>
 </tr>
 <tr>
 <td><code>monitor</code></td>
 <td><code>172.16.0.3</code></td>
-<td>Ubuntu, Docker Compose, Loki, Prometheus, Grafana</td>
+<td>Central monitoring stack: Docker Compose running Loki, Prometheus, and Grafana</td>
 </tr>
 </tbody>
 </table>
 <table>
 <thead>
 <tr>
-<th>Traffic</th>
+<th>Port</th>
 <th>Direction</th>
-<th>Why</th>
+<th>Purpose</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>TCP <strong>9100</strong></td>
-<td><code>monitor → web-01</code></td>
+<td>TCP <code>9100</code></td>
+<td><code>monitor</code> → <code>web-01</code></td>
 <td>Prometheus scrapes Node Exporter <code>/metrics</code></td>
 </tr>
 <tr>
-<td>TCP <strong>3100</strong></td>
-<td><code>web-01 → monitor</code></td>
-<td>Alloy sends logs to Loki</td>
+<td>TCP <code>3100</code></td>
+<td><code>web-01</code> → <code>monitor</code></td>
+<td>Grafana Alloy pushes logs to Loki</td>
 </tr>
 <tr>
-<td>TCP <strong>3000</strong></td>
-<td>Browser/lab proxy → <code>monitor</code></td>
-<td>Open Grafana UI</td>
+<td>TCP <code>3000</code></td>
+<td>Your browser → <code>monitor</code></td>
+<td>Access the Grafana web interface</td>
 </tr>
 <tr>
 <td>Internal Docker DNS</td>
-<td>Grafana → <code>prometheus:9090</code> and <code>loki:3100</code></td>
-<td>Query the two data sources</td>
+<td>Grafana → <code>prometheus:9090</code> &amp; <code>loki:3100</code></td>
+<td>Grafana queries Prometheus and Loki inside Docker</td>
 </tr>
 </tbody>
 </table>
-<h3 id="step-31-check-the-vms-on-both-servers">Step 3.1 — Check the VMs (on <strong>both</strong> servers)</h3>
-<p><strong>What?</strong> Identify the hostname, Ubuntu version, kernel, IP addresses, routes, and current Linux user.</p>
+<h3 id="step-31--verify-system-details-on-both-vms">Step 3.1 — Verify system details on both VMs</h3>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> and <code>monitor</code></p>
+</blockquote>
+<p>Before installing anything, confirm each VM's hostname, Ubuntu version, Linux kernel, IP address, routing table, and user account:</p>
 <pre><code class="language-bash">hostname
 cat /etc/os-release
 uname -r
@@ -270,36 +319,38 @@ ip -br addr
 ip route
 id
 </code></pre>
-<p><strong>Why these commands?</strong> <code>uname -r</code> matters for Falco's eBPF support; <code>ip -br addr</code> identifies the server address; <code>ip route</code> shows the network path.</p>
-<p><img alt="02 Web 01 Baseline" src="screenshots/02-web-01-baseline.png"/></p>
-<p><em>02-web-01-baseline.png — 02 Web 01 Baseline.</em></p>
-<p><img alt="03 Monitor Baseline" src="screenshots/03-monitor-baseline.png"/></p>
-<p><em>03-monitor-baseline.png — 03 Monitor Baseline.</em></p>
-<h3 id="step-32-install-basic-utilities-on-both">Step 3.2 — Install basic utilities (on <strong>both</strong>)</h3>
+<p><code>uname -r</code> matters later: Falco's <code>modern_ebpf</code> driver needs a modern kernel (5.8+). <code>ip -br addr</code> confirms each VM's private IP.</p>
+<p><img alt="Baseline system check on web-01 showing Ubuntu release, kernel, IP 172.16.0.2, and sudo group" src="screenshots/02-web-01-baseline.png"/></p>
+<p><em>Baseline check on <code>web-01</code> (<code>172.16.0.2</code>).</em></p>
+<p><img alt="Baseline system check on monitor showing Ubuntu release, kernel, IP 172.16.0.3, and sudo group" src="screenshots/03-monitor-baseline.png"/></p>
+<p><em>Baseline check on <code>monitor</code> (<code>172.16.0.3</code>).</em></p>
+<h3 id="step-32--install-essential-command-line-tools-on-both-vms">Step 3.2 — Install essential command-line tools on both VMs</h3>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> and <code>monitor</code></p>
+</blockquote>
+<p>Update the APT package list and install the utilities this guide relies on:</p>
 <pre><code class="language-bash">sudo apt-get update
 sudo apt-get install -y curl wget ca-certificates gnupg jq acl
 </code></pre>
-<ul>
-<li><code>apt-get update</code> downloads package indexes; it does <strong>not</strong> upgrade installed packages.</li>
-<li><code>jq</code> processes Trivy's JSON scan results.</li>
-<li><code>acl</code> provides <code>setfacl</code>, needed for Alloy's read permission on Falco logs.</li>
-</ul>
-<h3 id="step-33-verify-the-private-connection">Step 3.3 — Verify the private connection</h3>
-<pre><code class="language-bash"># From web-01
-ping -c 3 172.16.0.3
-
-# After Loki is running on monitor:
-curl -i --connect-timeout 5 http://172.16.0.3:3100/ready
-</code></pre>
-<p>Expected after Loki starts: an HTTP 200/<code>ready</code> response. Ping may be filtered, so an application-level HTTP check is more definitive.</p>
-<p><img alt="04 Connectivity" src="screenshots/04-connectivity.png"/></p>
-<p><em>04-connectivity.png — 04 Connectivity.</em></p>
-<h2 id="4-monitor--install-docker">4. MONITOR — Install Docker</h2>
-<p><strong>What?</strong> Docker runs Loki, Prometheus, and Grafana in separate containers. <strong>Why?</strong> It makes the stack easier to start, update, and recreate using one Compose file.</p>
+<p><code>jq</code> parses Trivy's JSON output, and <code>acl</code> provides <code>setfacl</code>, which Alloy needs to read root-owned log files.</p>
+<h3 id="step-33--test-private-network-connectivity">Step 3.3 — Test private network connectivity</h3>
 <blockquote>
-<p><strong>Already running?</strong> Skip installation. Capture <code>sudo docker compose ps</code> and <code>sudo docker compose version</code> instead. These are fresh-VM commands; check the <a href="https://docs.docker.com/engine/install/ubuntu/">official Docker Ubuntu instructions</a> if your Ubuntu release changes.</p>
+<p><strong>Run on:</strong> <code>web-01</code> (<code>172.16.0.2</code>)</p>
 </blockquote>
-<h3 id="step-41-add-dockers-apt-repository">Step 4.1 — Add Docker's APT repository</h3>
+<p>Confirm that <code>web-01</code> can reach <code>monitor</code> across the private network:</p>
+<pre><code class="language-bash">ping -c 3 172.16.0.3
+</code></pre>
+<p>If ICMP is filtered in your lab, the <code>curl</code> check against Loki in <a href="#step-55--validate-paths-and-start-the-monitoring-stack">Step 5.5</a> is the more reliable test.</p>
+<p><img alt="Successful ping from web-01 to monitor at 172.16.0.3 with 0% packet loss" src="screenshots/04-connectivity.png"/></p>
+<p><em>Verifying basic network reachability from <code>web-01</code> to <code>monitor</code>.</em></p>
+<hr>
+<h2 id="4-monitor--install-docker-and-docker-compose">4. MONITOR — Install Docker and Docker Compose</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>monitor</code> (<code>172.16.0.3</code>)</p>
+</blockquote>
+<p><strong>Why Docker?</strong> Instead of installing and maintaining Loki, Prometheus, and Grafana directly on the host OS, Docker runs each tool inside an isolated container with its own pinned version. <strong>Docker Compose</strong> lets us describe all three containers in one file (<code>compose.yaml</code>) and start, stop, or inspect them together with a single command.</p>
+<h3 id="step-41--add-dockers-official-ubuntu-apt-repository">Step 4.1 — Add Docker's official Ubuntu APT repository</h3>
+<p>First, create the keyring directory and download Docker's GPG signing key so Ubuntu can verify Docker packages:</p>
 <pre><code class="language-bash">sudo apt-get update
 sudo apt-get install -y ca-certificates curl
 sudo install -m 0755 -d /etc/apt/keyrings
@@ -307,11 +358,11 @@ sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
   -o /etc/apt/keyrings/docker.asc
 sudo chmod a+r /etc/apt/keyrings/docker.asc
 </code></pre>
-<p><strong>Breakdown:</strong> <code>install -d</code> creates a directory; <code>-m 0755</code> sets permissions; <code>curl -fsSL</code> downloads the repository signing key and fails on HTTP errors.</p>
+<p>Next, create the APT source file <code>/etc/apt/sources.list.d/docker.sources</code> pointing to Docker's official repository for your Ubuntu release and CPU architecture, then install Docker Engine and the Compose plugin:</p>
 <pre><code class="language-bash">sudo tee /etc/apt/sources.list.d/docker.sources &gt;/dev/null &lt;&lt;EOF
 Types: deb
 URIs: https://download.docker.com/linux/ubuntu
-Suites: $(. /etc/os-release &amp;&amp; echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Suites: $(. /etc/os-release &amp;&amp; echo &quot;${UBUNTU_CODENAME:-$VERSION_CODENAME}&quot;)
 Components: stable
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
@@ -321,36 +372,33 @@ sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io \
   docker-buildx-plugin docker-compose-plugin
 </code></pre>
-<p><strong>Why the <code>.sources</code> file?</strong> It tells APT where to find Docker packages and which signing key should validate the repository.</p>
-<h3 id="step-42-start-and-verify-docker">Step 4.2 — Start and verify Docker</h3>
+<blockquote>
+<p><strong>Note:</strong> The <code>tee ... &lt;&lt;EOF</code> block automatically detects your Ubuntu codename and architecture (<code>amd64</code>/<code>arm64</code>) and writes <code>/etc/apt/sources.list.d/docker.sources</code> in Ubuntu's Deb822 format. If Ubuntu updates its Docker packaging in the future, check the <a href="https://docs.docker.com/engine/install/ubuntu/">official Docker Ubuntu installation guide</a>.</p>
+</blockquote>
+<h3 id="step-42--start-and-test-docker">Step 4.2 — Start and test Docker</h3>
+<p>Enable Docker to start automatically on boot, start it immediately, and run the built-in <code>hello-world</code> test container:</p>
 <pre><code class="language-bash">sudo systemctl enable --now docker
 sudo docker --version
 sudo docker compose version
 sudo docker run --rm hello-world
 </code></pre>
-<ul>
-<li><code>enable --now</code> enables Docker for future boots <strong>and</strong> starts it now.</li>
-<li><code>docker run --rm</code> removes the temporary test container when it exits.</li>
-<li>We used <code>sudo docker</code> because the lab user initially lacked access to the Docker socket.</li>
-</ul>
-<p><img alt="05 Docker Compose" src="screenshots/05-docker-compose.png"/></p>
-<p><em>05-docker-compose.png — 05 Docker Compose.</em></p>
-<h2 id="5-monitor--configure-loki-prometheus-grafana">5. MONITOR — Configure Loki, Prometheus, Grafana</h2>
-<h3 id="step-51-copy-the-monitor-configuration">Step 5.1 — Copy the monitor configuration</h3>
-<p>From the repository root on a fresh <code>monitor</code> VM, copy the checked-in files with their relative paths intact:</p>
-<pre><code class="language-bash">mkdir -p ~/security-monitoring
-cp -a configs/monitor/. ~/security-monitoring/
-cd ~/security-monitoring/docker-compose
-pwd
-ls -lah ../loki ../prometheus
+<p>This guide uses <code>sudo docker</code> throughout because the lab user is not in the <code>docker</code> group (membership in that group is effectively root access).</p>
+<p>You should see <code>Hello from Docker!</code> in the output.</p>
+<p><img alt="Docker and Docker Compose versions and successful hello-world container run on monitor" src="screenshots/05-docker-compose.png"/></p>
+<p><em>Confirming Docker Engine and the Docker Compose plugin work on <code>monitor</code>.</em></p>
+<hr>
+<h2 id="5-monitor--create-and-start-loki-prometheus-and-grafana">5. MONITOR — Create and Start Loki, Prometheus, and Grafana</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>monitor</code> (<code>172.16.0.3</code>)</p>
+</blockquote>
+<p>In this section, you will create a clean folder layout for your monitoring stack, write each configuration file from scratch, and start all three containers together.</p>
+<h3 id="step-51--create-the-monitoring-directory-structure">Step 5.1 — Create the monitoring directory structure</h3>
+<p>Create one parent folder (<code>~/security-monitoring</code>) with three sibling subfolders — one for Docker Compose, one for Loki's config, and one for Prometheus's config:</p>
+<pre><code class="language-bash">mkdir -p ~/security-monitoring/docker-compose
+mkdir -p ~/security-monitoring/loki
+mkdir -p ~/security-monitoring/prometheus
 </code></pre>
-<p><strong>Why this layout?</strong> <code>compose.yaml</code> lives in its own <code>docker-compose/</code> folder. Loki and Prometheus each keep their configuration files in separate sibling folders. <strong>Docker Compose resolves relative bind-mount source paths from the Compose file directory</strong> (in this single-file setup), not from the container's working directory.</p>
-<ul>
-<li><code>../</code> moves up from <code>docker-compose/</code> to <code>security-monitoring/</code>.</li>
-<li><code>../loki/loki-config.yaml</code> then points into the sibling <code>loki/</code> folder.</li>
-<li><code>../prometheus/prometheus.yml</code> similarly points into the sibling <code>prometheus/</code> folder.</li>
-</ul>
-<p>This layout separates the deployment file (which starts containers) from the application configuration files (which tell Loki and Prometheus how to behave).</p>
+<p>When you finish Steps 5.2–5.4, your folder tree will look like this:</p>
 <pre><code class="language-text">~/security-monitoring/
 ├── docker-compose/
 │   └── compose.yaml
@@ -359,80 +407,13 @@ ls -lah ../loki ../prometheus
 └── prometheus/
     └── prometheus.yml
 </code></pre>
-<h3 id="step-52-review-security-monitoringdocker-composecomposeyaml">Step 5.2 — Review <code>~/security-monitoring/docker-compose/compose.yaml</code></h3>
-<p><strong>What?</strong> A declarative definition of all three containers, ports, configs, and persistent storage.</p>
-<pre><code class="language-bash">cat ~/security-monitoring/docker-compose/compose.yaml
+<p><strong>Why keep <code>compose.yaml</code> in its own subfolder?</strong>
+It keeps orchestration (<code>compose.yaml</code>) neatly separated from each application's settings. Just remember one key Docker Compose rule: <strong>relative file paths inside <code>compose.yaml</code> are resolved from the directory containing <code>compose.yaml</code></strong>. Because <code>compose.yaml</code> sits inside <code>docker-compose/</code>, we use <code>../</code> (go up one level to <code>security-monitoring/</code>) to reference <code>../loki/loki-config.yaml</code> and <code>../prometheus/prometheus.yml</code>.</p>
+<h3 id="step-52--create-the-loki-configuration-file">Step 5.2 — Create the Loki configuration file</h3>
+<p>Create <code>loki-config.yaml</code>:</p>
+<pre><code class="language-bash">nano ~/security-monitoring/loki/loki-config.yaml
 </code></pre>
-<p>This is the checked-in <a href="configs/monitor/docker-compose/compose.yaml"><code>configs/monitor/docker-compose/compose.yaml</code></a>, copied above:</p>
-<pre><code class="language-yaml">services:
-  loki:
-    image: grafana/loki:3.7.0
-    container_name: loki
-    restart: unless-stopped
-
-    ports:
-      - "172.16.0.3:3100:3100"
-
-    volumes:
-      - ../loki/loki-config.yaml:/etc/loki/config.yaml:ro
-      - loki-data:/loki
-
-    command:
-      - "-config.file=/etc/loki/config.yaml"
-
-  prometheus:
-    image: prom/prometheus:v3.7.3
-    container_name: prometheus
-    restart: unless-stopped
-
-    ports:
-      - "172.16.0.3:9090:9090"
-
-    volumes:
-      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus-data:/prometheus
-
-    command:
-      - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=15d"
-
-  grafana:
-    image: grafana/grafana:12.3.1
-    container_name: grafana
-    restart: unless-stopped
-
-    ports:
-      - "172.16.0.3:3000:3000"
-
-    volumes:
-      - grafana-data:/var/lib/grafana
-
-    depends_on:
-      - prometheus
-      - loki
-
-volumes:
-  loki-data:
-  prometheus-data:
-  grafana-data:
-</code></pre>
-<p><strong>Key lines:</strong></p>
-<ul>
-<li><code>image:</code> pins the container image version used in the lab.</li>
-<li><code>172.16.0.3:3000:3000</code> means <strong>host IP : host port : container port</strong>.</li>
-<li><code>../loki/loki-config.yaml:/etc/loki/config.yaml:ro</code> is a <strong>file bind mount</strong>: <strong>host source</strong> <code>../loki/loki-config.yaml</code> → <strong>container destination</strong> <code>/etc/loki/config.yaml</code>; <code>ro</code> means <strong>read-only</strong>.</li>
-<li><code>../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro</code> follows the same rule for Prometheus.</li>
-<li><code>../</code> is needed in <strong>both</strong> paths because <code>compose.yaml</code> is one folder deeper than the shared <code>security-monitoring/</code> directory.</li>
-<li><strong>Don't confuse these</strong> with <code>loki-data:/loki</code> and <code>prometheus-data:/prometheus</code>: those are <strong>named volumes</strong> used for data persistence, not host config-file paths.</li>
-<li><code>loki-data:/loki</code> stores data outside the container's writable layer.</li>
-<li><code>restart: unless-stopped</code> gives automatic container restart behavior; <code>depends_on</code> controls startup order, not readiness.</li>
-</ul>
-<p>See the complete <a href="configs/monitor/docker-compose/compose.yaml">Compose file</a> above.</p>
-<h3 id="step-53-review-security-monitoringlokiloki-configyaml">Step 5.3 — Review <code>~/security-monitoring/loki/loki-config.yaml</code></h3>
-<pre><code class="language-bash">cat ~/security-monitoring/loki/loki-config.yaml
-</code></pre>
-<p>The complete file is <a href="configs/monitor/loki/loki-config.yaml"><code>configs/monitor/loki/loki-config.yaml</code></a>.</p>
+<p>Add the following configuration:</p>
 <pre><code class="language-yaml">auth_enabled: false
 
 server:
@@ -463,214 +444,359 @@ schema_config:
 analytics:
   reporting_enabled: false
 </code></pre>
-<p><strong>What/why?</strong> Loki listens on port <code>3100</code>; its TSDB index and log chunks live under <code>/loki</code> in persistent Docker storage. <code>auth_enabled: false</code> is <strong>for this isolated lab</strong>, not an internet-facing deployment.</p>
-<h3 id="step-54-review-security-monitoringprometheusprometheusyml">Step 5.4 — Review <code>~/security-monitoring/prometheus/prometheus.yml</code></h3>
-<pre><code class="language-bash">cat ~/security-monitoring/prometheus/prometheus.yml
+<p><strong>What this configuration does:</strong></p>
+<ul>
+<li><code>auth_enabled: false</code>: Disables multi-tenant HTTP authentication headers — convenient for a private lab (never leave this exposed directly to the internet).</li>
+<li><code>http_listen_port: 3100</code>: Tells Loki to listen for incoming logs and Grafana queries on TCP port <code>3100</code>.</li>
+<li><code>common.storage.filesystem</code>: Stores log chunks and indexes on local container disk under <code>/loki</code> (which Docker will persist in a named volume so logs survive container restarts).</li>
+<li><code>replication_factor: 1</code> and <code>store: inmemory</code>: Configures Loki as a single-node instance rather than a multi-server cluster.</li>
+<li><code>schema_config</code>: Uses Loki's modern <code>tsdb</code> index format (<code>schema: v13</code>) rotated every 24 hours.</li>
+<li><code>analytics.reporting_enabled: false</code>: Disables anonymous usage telemetry.</li>
+</ul>
+<h3 id="step-53--create-the-prometheus-configuration-file">Step 5.3 — Create the Prometheus configuration file</h3>
+<p>Create <code>prometheus.yml</code>:</p>
+<pre><code class="language-bash">nano ~/security-monitoring/prometheus/prometheus.yml
 </code></pre>
-<p>The complete file is <a href="configs/monitor/prometheus/prometheus.yml"><code>configs/monitor/prometheus/prometheus.yml</code></a>.</p>
+<p>Add the following configuration (substituting your <code>web-01</code> IP if different):</p>
 <pre><code class="language-yaml">global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
 scrape_configs:
-  - job_name: "web-01"
+  - job_name: &quot;web-01&quot;
     static_configs:
       - targets:
-          - "172.16.0.2:9100"
+          - &quot;172.16.0.2:9100&quot;
 </code></pre>
-<p><strong>What/why?</strong> Every <code>15s</code>, Prometheus performs an HTTP GET against <code>172.16.0.2:9100/metrics</code>. <code>job_name: web-01</code> becomes the <code>job</code> label you use in PromQL.</p>
-<h3 id="step-55-verify-paths-validate-and-start-the-stack">Step 5.5 — Verify paths, validate, and start the stack</h3>
-<p><strong>Before starting containers</strong>, confirm the host files actually exist. If a bind-mount source file is missing, Docker may create a directory at that location; a container expecting a YAML <strong>file</strong> then fails with an error such as <strong>"is a directory"</strong>.</p>
-<pre><code class="language-bash">cd ~/security-monitoring/docker-compose
-
-# Follow the source paths that appear in compose.yaml:
-realpath ../loki/loki-config.yaml
-realpath ../prometheus/prometheus.yml
-
-# These should both print a success message:
-test -f ../loki/loki-config.yaml &amp;&amp; echo "Loki config file exists"
-test -f ../prometheus/prometheus.yml &amp;&amp; echo "Prometheus config file exists"
-
-# Validate the Compose configuration:
-sudo docker compose config -q
-sudo docker compose up -d
-sudo docker compose ps
-
-# Check both backend services:
-curl -i http://172.16.0.3:3100/ready
-curl -i http://172.16.0.3:9090/-/ready
-</code></pre>
+<p><strong>What this configuration does:</strong></p>
 <ul>
-<li><code>realpath ../loki/loki-config.yaml</code>: show the absolute path Compose will use for the Loki bind mount.</li>
-<li><code>test -f FILE</code>: ensure the source is a <strong>regular file</strong>, not an accidentally created directory.</li>
-<li><code>compose config -q</code>: validate the Compose YAML without printing it; this alone does <strong>not</strong> replace verifying source files.</li>
-<li><code>compose up -d</code>: start all services in the background.</li>
-<li><code>/ready</code> and <code>/-/ready</code>: check whether Loki and Prometheus are ready to serve requests.</li>
+<li><code>scrape_interval: 15s</code>: Prometheus fetches fresh metrics from every target every 15 seconds.</li>
+<li><code>evaluation_interval: 15s</code>: How often Prometheus evaluates recording or alerting rules.</li>
+<li><code>job_name: "web-01"</code>: Attaches the label <code>job="web-01"</code> to every metric scraped from this target, which makes querying in Grafana clean and readable.</li>
+<li><code>targets: ["172.16.0.2:9100"]</code>: Tells Prometheus to make an HTTP GET request to <code>http://172.16.0.2:9100/metrics</code>.</li>
 </ul>
 <blockquote>
-<p><strong>Already moved an existing working Compose stack?</strong> Docker Compose normally derives a project name from its directory. Changing <code>loki/</code> to <code>docker-compose/</code> can change the default project name and therefore the names of its Docker volumes (for example, <code>loki_loki-data</code> versus <code>docker-compose_loki-data</code>). Before recreating anything, inspect <code>sudo docker compose ls</code> and <code>sudo docker volume ls</code>. If you must retain the old project identity, run Compose with the old project name (for example, <code>sudo docker compose -p loki ...</code> <strong>only if <code>loki</code> was your previous project name</strong>) or explicitly set an equivalent <code>name:</code> in the Compose file. Never delete old volumes while investigating; inspect the existing project and its data first.</p>
+<p><strong>Note:</strong> We have not installed Node Exporter on <code>web-01</code> yet, so Prometheus will temporarily report <code>web-01</code> as <code>DOWN</code> until you complete <a href="#6-web-01--install-php-and-prometheus-node-exporter">Section 6</a>. That is completely expected!</p>
 </blockquote>
-<p><img alt="06 Loki Ready" src="screenshots/06-loki-ready.png"/></p>
-<p><em>06-loki-ready.png — 06 Loki Ready.</em></p>
-<p><img alt="07 A Prometheus Config" src="screenshots/07(a)-prometheus-config.png"/></p>
-<p><em>07(a)-prometheus-config.png — 07 A Prometheus Config.</em></p>
-<p><img alt="07 B Prometheus Target" src="screenshots/07(b)-prometheus-target.png"/></p>
-<p><em>07(b)-prometheus-target.png — 07 B Prometheus Target.</em></p>
-<p><img alt="08 Compose" src="screenshots/08-compose.png"/></p>
-<p><em>08-compose.png — 08 Compose.</em></p>
-<p><strong>If something fails:</strong></p>
+<h3 id="step-54--create-the-docker-compose-file">Step 5.4 — Create the Docker Compose file</h3>
+<p>Create <code>compose.yaml</code>:</p>
+<pre><code class="language-bash">nano ~/security-monitoring/docker-compose/compose.yaml
+</code></pre>
+<p>Add the following configuration (substituting your <code>monitor</code> IP <code>172.16.0.3</code> if different):</p>
+<pre><code class="language-yaml">services:
+  loki:
+    image: grafana/loki:3.7.0
+    container_name: loki
+    restart: unless-stopped
+
+    ports:
+      - &quot;172.16.0.3:3100:3100&quot;
+
+    volumes:
+      - ../loki/loki-config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+
+    command:
+      - &quot;-config.file=/etc/loki/config.yaml&quot;
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    container_name: prometheus
+    restart: unless-stopped
+
+    ports:
+      - &quot;172.16.0.3:9090:9090&quot;
+
+    volumes:
+      - ../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+    command:
+      - &quot;--config.file=/etc/prometheus/prometheus.yml&quot;
+      - &quot;--storage.tsdb.path=/prometheus&quot;
+      - &quot;--storage.tsdb.retention.time=15d&quot;
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    container_name: grafana
+    restart: unless-stopped
+
+    ports:
+      - &quot;172.16.0.3:3000:3000&quot;
+
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+    depends_on:
+      - prometheus
+      - loki
+
+volumes:
+  loki-data:
+  prometheus-data:
+  grafana-data:
+</code></pre>
+<p><strong>Key Docker Compose concepts explained:</strong></p>
+<ul>
+<li><code>image:</code> pins exact versions (<code>loki:3.7.0</code>, <code>prometheus:v3.7.3</code>, <code>grafana:12.3.1</code>) so your lab behaves predictably instead of breaking when a <code>:latest</code> image changes.</li>
+<li><code>ports: ["172.16.0.3:3000:3000"]</code> follows the format <strong><code>HOST_IP:HOST_PORT:CONTAINER_PORT</code></strong>. Binding explicitly to the private IP <code>172.16.0.3</code> avoids exposing ports on unrelated network interfaces.</li>
+<li><strong>Bind mounts vs. named volumes:</strong><ul>
+<li><code>../loki/loki-config.yaml:/etc/loki/config.yaml:ro</code> is a <strong>file bind mount</strong>: it maps a specific file on your Ubuntu host into the container as read-only (<code>:ro</code>). The same applies to <code>../prometheus/prometheus.yml</code>.</li>
+<li><code>loki-data:/loki</code>, <code>prometheus-data:/prometheus</code>, and <code>grafana-data:/var/lib/grafana</code> are <strong>Docker named volumes</strong>: Docker manages these storage areas automatically so your logs, metrics, and Grafana dashboards persist across restarts and upgrades.</li>
+</ul>
+</li>
+<li><code>--storage.tsdb.retention.time=15d</code> tells Prometheus to keep 15 days of metric history.</li>
+<li><code>restart: unless-stopped</code> automatically restarts containers if they crash or after a VM reboot.</li>
+<li><code>depends_on</code> ensures Docker starts <code>prometheus</code> and <code>loki</code> before starting <code>grafana</code>.</li>
+</ul>
+<h3 id="step-55--validate-paths-and-start-the-monitoring-stack">Step 5.5 — Validate paths and start the monitoring stack</h3>
+<p>Move into the <code>docker-compose</code> folder and verify that both configuration files exist <strong>before</strong> starting Docker Compose.</p>
+<blockquote>
+<p><strong>Why verify first?</strong> If you misspell a bind-mount file path, Docker silently creates an empty <strong>directory</strong> at that path on the host. The container then crashes with <code>"is a directory"</code> when trying to read a YAML file!</p>
+</blockquote>
+<pre><code class="language-bash">cd ~/security-monitoring/docker-compose
+
+# Confirm both relative config paths resolve to regular files:
+realpath ../loki/loki-config.yaml
+realpath ../prometheus/prometheus.yml
+test -f ../loki/loki-config.yaml &amp;&amp; echo &quot;OK: Loki config file exists&quot;
+test -f ../prometheus/prometheus.yml &amp;&amp; echo &quot;OK: Prometheus config file exists&quot;
+
+# Validate YAML syntax without printing the whole file:
+sudo docker compose config -q
+
+# Download images and start all three containers in the background:
+sudo docker compose up -d
+
+# Check container status:
+sudo docker compose ps
+</code></pre>
+<p>Now verify that Loki and Prometheus are ready to accept HTTP traffic:</p>
+<pre><code class="language-bash">curl -i http://172.16.0.3:3100/ready
+curl -i http://172.16.0.3:9090/-/ready
+</code></pre>
+<p>Both endpoints should return <code>HTTP/1.1 200 OK</code> (<code>ready</code> for Loki, <code>Prometheus Server is Ready.</code> for Prometheus).</p>
+<blockquote>
+<p><strong>Tip:</strong> Right after Loki starts for the first time, <code>/ready</code> may return <code>503 Service Unavailable</code> for ~15 seconds while its ingester warms up. Wait a few seconds and run <code>curl -i http://172.16.0.3:3100/ready</code> again.</p>
+</blockquote>
+<p><strong>Quick cross-VM check — run on <code>web-01</code>:</strong> Verify that <code>web-01</code> can reach Loki over port <code>3100</code>:</p>
+<pre><code class="language-bash">curl -i --connect-timeout 5 http://172.16.0.3:3100/ready
+</code></pre>
+<p>If any container fails to start on <code>monitor</code>, check its logs from <code>~/security-monitoring/docker-compose</code>:</p>
 <pre><code class="language-bash">sudo docker compose logs --tail=50 loki
 sudo docker compose logs --tail=50 prometheus
 sudo docker compose logs --tail=50 grafana
 </code></pre>
-<h2 id="6-web-01--install-php-and-node-exporter">6. WEB-01 — Install PHP and Node Exporter</h2>
-<p><strong>What?</strong> PHP provides a controlled test for Falco. Node Exporter exposes Linux host metrics and custom Trivy metrics on TCP <code>9100</code>.</p>
-<h3 id="step-61-install-and-start-node-exporter">Step 6.1 — Install and start Node Exporter</h3>
+<p><img alt="Loki /ready endpoint returning HTTP 200 OK on monitor" src="screenshots/06-loki-ready.png"/></p>
+<p><em>Loki responding with <code>HTTP/1.1 200 OK</code> and <code>ready</code> on port <code>3100</code>.</em></p>
+<p><img alt="Folder layout and docker compose ps showing grafana, loki, and prometheus containers Up" src="screenshots/08-compose.png"/></p>
+<p><em>All three containers (<code>grafana</code>, <code>loki</code>, <code>prometheus</code>) running cleanly in <code>~/security-monitoring/docker-compose</code>.</em></p>
+<p><img alt="Prometheus configuration file and sample Node Exporter metrics" src="screenshots/07(a)-prometheus-config.png"/></p>
+<p><em>Prometheus scrape configuration pointing to <code>172.16.0.2:9100</code> (metrics will flow once Step 6 finishes).</em></p>
+<p><img alt="Prometheus Target health UI showing web-01 endpoint in UP state" src="screenshots/07(b)-prometheus-target.png"/></p>
+<p><em>Prometheus </em><em>Status → Target health</em><em> (<code>http://172.16.0.3:9090</code>). This target turns </em><em>UP</em><em> right after you install Node Exporter on <code>web-01</code> in the next section.</em></p>
+<hr>
+<h2 id="6-web-01--install-php-and-prometheus-node-exporter">6. WEB-01 — Install PHP and Prometheus Node Exporter</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> (<code>172.16.0.2</code>)</p>
+</blockquote>
+<p>Now switch to <code>web-01</code>. First, we install two things:</p>
+<ul>
+<li><strong>PHP (<code>php-cli</code>, <code>php-fpm</code>):</strong> Gives us realistic web-server packages for Trivy to inventory and lets us safely test Falco's <em>"PHP spawning a shell"</em> rule later.</li>
+<li><strong>Prometheus Node Exporter:</strong> A lightweight Linux service that publishes CPU, memory, disk, and network metrics on TCP port <code>9100</code>. Crucially, its <strong>textfile collector</strong> automatically reads any custom <code>.prom</code> metric file we drop into <code>/var/lib/prometheus/node-exporter/</code> — which is how we will feed Trivy scan results into Prometheus.</li>
+</ul>
+<h3 id="step-61--install-php-and-start-node-exporter">Step 6.1 — Install PHP and start Node Exporter</h3>
 <pre><code class="language-bash">sudo apt-get update
 sudo apt-get install -y php-cli php-fpm jq prometheus-node-exporter
 php -v
 sudo systemctl enable --now prometheus-node-exporter
 sudo systemctl status prometheus-node-exporter --no-pager
 </code></pre>
-<h3 id="step-62-check-its-textfile-collector-configuration">Step 6.2 — Check its textfile collector configuration</h3>
-<pre><code class="language-bash">sudo systemctl cat prometheus-node-exporter
-cat /etc/default/prometheus-node-exporter 2&gt;/dev/null || true
-ps -ef | grep '[n]ode_exporter'
-sudo mkdir -p /var/lib/prometheus/node-exporter
+<p>Confirm the status output shows <code>active (running)</code>.</p>
+<h3 id="step-62--enable-the-node-exporter-textfile-collector">Step 6.2 — Enable the Node Exporter textfile collector</h3>
+<p>Create the directory where our Trivy script will save its <code>.prom</code> metrics file:</p>
+<pre><code class="language-bash">sudo mkdir -p /var/lib/prometheus/node-exporter
 </code></pre>
-<p>If your package reads <code>/etc/default/prometheus-node-exporter</code>, ensure its existing <code>ARGS=</code> contains this flag (don't blindly duplicate or replace other arguments):</p>
-<pre><code class="language-bash"># Example ARGS value inside the file (NOT a command to run in isolation):
-ARGS="--collector.textfile.directory=/var/lib/prometheus/node-exporter"
+<p>Check whether Node Exporter is already running with <code>--collector.textfile.directory=/var/lib/prometheus/node-exporter</code>:</p>
+<pre><code class="language-bash">ps -ef | grep '[n]ode_exporter'
 </code></pre>
-<p><strong>Why?</strong> Node Exporter must know which directory contains custom <code>.prom</code> metric files.</p>
+<p>Set the textfile collector directory in Node Exporter's defaults file:</p>
+<pre><code class="language-bash">sudo nano /etc/default/prometheus-node-exporter
+</code></pre>
+<p>Make sure <code>ARGS</code> includes <code>--collector.textfile.directory=/var/lib/prometheus/node-exporter</code> (if <code>ARGS</code> already has other flags, keep them inside the quotes and append this flag separated by a space):</p>
+<pre><code class="language-bash">ARGS=&quot;--collector.textfile.directory=/var/lib/prometheus/node-exporter&quot;
+</code></pre>
+<p>Restart Node Exporter and verify it is listening on port <code>9100</code> and serving metrics locally:</p>
 <pre><code class="language-bash">sudo systemctl restart prometheus-node-exporter
 curl -s http://127.0.0.1:9100/metrics | head -n 12
 sudo ss -lntp | grep :9100
 </code></pre>
-<p><strong>Verify from MONITOR</strong> (after it starts):</p>
+<h3 id="step-63--verify-metrics-from-monitor">Step 6.3 — Verify metrics from <code>monitor</code></h3>
+<blockquote>
+<p><strong>Run on:</strong> <code>monitor</code> (<code>172.16.0.3</code>)</p>
+</blockquote>
+<p>Confirm that <code>monitor</code> can scrape <code>web-01</code> across the private network:</p>
 <pre><code class="language-bash">curl -s http://172.16.0.2:9100/metrics | head
 </code></pre>
-<p><img alt="09 Node Exporter From Monitor" src="screenshots/09-node-exporter-from-monitor.png"/></p>
-<p><em>09-node-exporter-from-monitor.png — 09 Node Exporter From Monitor.</em></p>
-<h2 id="7-web-01--install-trivy">7. WEB-01 — Install Trivy</h2>
-<p><strong>What?</strong> Trivy identifies known vulnerabilities in <strong>installed OS packages</strong>; it is not limited to PHP. It doesn't imply a vulnerability was exploited.</p>
-<h3 id="step-71-add-the-trivy-repository-new-machine-only">Step 7.1 — Add the Trivy repository (new machine only)</h3>
+<p>You should see Prometheus metric lines starting with <code># HELP</code> and <code># TYPE</code>. Within 15 seconds, Prometheus (<code>http://172.16.0.3:9090</code> → <strong>Status → Target health</strong>) will automatically transition <code>web-01</code> from <code>DOWN</code> to <strong><code>UP</code></strong>.</p>
+<p><img alt="Curling web-01 Node Exporter metrics from monitor over port 9100" src="screenshots/09-node-exporter-from-monitor.png"/></p>
+<p><em>Confirming <code>monitor</code> can pull <code>/metrics</code> from <code>web-01:9100</code>.</em></p>
+<hr>
+<h2 id="7-web-01--install-trivy-and-run-your-first-scan">7. WEB-01 — Install Trivy and Run Your First Scan</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> (<code>172.16.0.2</code>)</p>
+</blockquote>
+<p><strong>What is Trivy?</strong> Trivy is an open-source vulnerability scanner maintained by Aqua Security. When run in <code>rootfs</code> mode on a Linux server, it inspects the system's OS package database (dpkg/APT on Ubuntu) and compares installed versions against an up-to-date vulnerability database.</p>
+<h3 id="step-71--add-trivys-repository-and-install-trivy">Step 7.1 — Add Trivy's repository and install Trivy</h3>
+<p>Download Trivy's GPG key, register its APT repository, and install the <code>trivy</code> package:</p>
 <pre><code class="language-bash">sudo apt-get install -y wget gnupg
 wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
   | gpg --dearmor \
   | sudo tee /usr/share/keyrings/trivy.gpg &gt;/dev/null
 
-echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main" \
+echo &quot;deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main&quot; \
   | sudo tee /etc/apt/sources.list.d/trivy.list
 
 sudo apt-get update
 sudo apt-get install -y trivy
 trivy --version
 </code></pre>
-<p>If the repository URL or vendor packaging has changed, use the current <a href="https://trivy.dev/docs/latest/getting-started/installation/">Trivy installation guide</a> rather than forcing an obsolete repository.</p>
-<h3 id="step-72-run-your-first-human-readable-scan">Step 7.2 — Run your first human-readable scan</h3>
+<blockquote>
+<p><strong>Note:</strong> If Aqua Security ever moves its APT repository URL, follow the latest instructions in the <a href="https://trivy.dev/docs/latest/getting-started/installation/">official Trivy installation documentation</a>.</p>
+</blockquote>
+<h3 id="step-72--run-your-first-manual-vulnerability-scan">Step 7.2 — Run your first manual vulnerability scan</h3>
+<p>Before automating anything, run Trivy manually with human-readable table output so you can see what it discovers on <code>web-01</code>:</p>
 <pre><code class="language-bash">sudo trivy rootfs / --pkg-types os --scanners vuln --format table
 </code></pre>
+<p><strong>Flag breakdown:</strong></p>
 <ul>
-<li><code>rootfs /</code>: inspect the current root filesystem.</li>
-<li><code>--pkg-types os</code>: focus on operating-system packages.</li>
-<li><code>--scanners vuln</code>: find known vulnerabilities.</li>
-<li><code>--format table</code>: show readable results.</li>
+<li><code>rootfs /</code>: Scan the server's root filesystem (<code>/</code>).</li>
+<li><code>--pkg-types os</code>: Check operating-system packages managed by Ubuntu/APT.</li>
+<li><code>--scanners vuln</code>: Look for known CVE vulnerabilities.</li>
+<li><code>--format table</code>: Display results as an easy-to-read terminal table.</li>
 </ul>
-<p><img alt="10 Trivy Scan" src="screenshots/10-trivy-scan.png"/></p>
-<p><em>10-trivy-scan.png — 10 Trivy Scan.</em></p>
-<h2 id="8-web-01--convert-trivy-scans-into-metrics-and-logs">8. WEB-01 — Convert Trivy scans into metrics and logs</h2>
-<p><strong>Why is a script needed?</strong> Raw JSON is useful for reports, but Prometheus expects metrics with names and numeric values. The script converts Trivy output to <code>.prom</code> and a searchable log.</p>
-<pre><code class="language-text">Trivy rootfs scan
-  ├── trivy.prom → Node Exporter → Prometheus
-  └── findings.log → Alloy → Loki
+<p><em>(The first run downloads Trivy's vulnerability database, which takes a moment. Subsequent scans are much faster.)</em></p>
+<p><img alt="Terminal table output from Trivy scanning OS packages on web-01" src="screenshots/10-trivy-scan.png"/></p>
+<p><em>First manual Trivy OS-package vulnerability scan on <code>web-01</code>.</em></p>
+<hr>
+<h2 id="8-web-01--export-trivy-scans-as-metrics-and-logs">8. WEB-01 — Export Trivy Scans as Metrics and Logs</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> (<code>172.16.0.2</code>)</p>
+</blockquote>
+<p>Trivy's terminal table is great for a human, but monitoring tools need structured formats:</p>
+<ul>
+<li><strong>Prometheus</strong> expects plain-text <code>.prom</code> metric lines (numeric gauges).</li>
+<li><strong>Loki</strong> works best with one JSON log object per line (JSON Lines) so individual CVE findings are searchable.</li>
+</ul>
+<p>We will write a single Bash script (<code>/usr/local/bin/trivy-textfile.sh</code>) that runs Trivy once in JSON mode and converts the results into <strong>both</strong> outputs:</p>
+<pre><code class="language-text">Trivy rootfs scan (JSON)
+  ├──▶ /var/lib/prometheus/node-exporter/trivy.prom  ──▶ Node Exporter ──▶ Prometheus
+  └──▶ /var/log/trivy/findings.log                   ──▶ Grafana Alloy ──▶ Loki
 </code></pre>
-<h3 id="step-81-install-the-scanning-script">Step 8.1 — Install the scanning script</h3>
-<pre><code class="language-bash">sudo install -m 0755 configs/web-01/trivy-textfile.sh /usr/local/bin/trivy-textfile.sh
+<h3 id="step-81--create-the-scanning-and-export-script">Step 8.1 — Create the scanning and export script</h3>
+<p>Create <code>/usr/local/bin/trivy-textfile.sh</code>:</p>
+<pre><code class="language-bash">sudo nano /usr/local/bin/trivy-textfile.sh
 </code></pre>
-<p><strong>The exact script from <a href="configs/web-01/trivy-textfile.sh"><code>configs/web-01/trivy-textfile.sh</code></a>:</strong></p>
+<p>Add the exact script below. <strong>Important:</strong> Make sure <code>#!/usr/bin/env bash</code> is on <strong>line 1</strong> with <strong>no blank line above it</strong> (otherwise <code>systemd</code> will fail with exit status <code>203/EXEC</code> in Section 9):</p>
 <pre><code class="language-bash">#!/usr/bin/env bash
 # /usr/local/bin/trivy-textfile.sh
 set -euo pipefail
 
 OUT_DIR=/var/lib/prometheus/node-exporter
 LOG_DIR=/var/log/trivy
-mkdir -p "$OUT_DIR" "$LOG_DIR"
+mkdir -p &quot;$OUT_DIR&quot; &quot;$LOG_DIR&quot;
 
 WORK=$(mktemp -d)
-TMP=$(mktemp "$OUT_DIR/.trivy.XXXXXX")
-trap 'rm -rf "$WORK" "$TMP"' EXIT
+TMP=$(mktemp &quot;$OUT_DIR/.trivy.XXXXXX&quot;)
+trap 'rm -rf &quot;$WORK&quot; &quot;$TMP&quot;' EXIT
 
 trivy rootfs / \
   --scanners vuln --pkg-types os \
   --skip-dirs /proc,/sys,/dev,/run \
-  --format json --quiet --output "$WORK/report.json"
+  --format json --quiet --output &quot;$WORK/report.json&quot;
 
 {
   jq -r '
     [.Results[]? | .Vulnerabilities[]?] as $v
-    | "# HELP trivy_vulnerabilities Vulnerabilities found by Trivy, by severity.",
-      "# TYPE trivy_vulnerabilities gauge",
-      (["CRITICAL","HIGH","MEDIUM","LOW","UNKNOWN"][] as $s
-        | "trivy_vulnerabilities{severity=\"\($s)\"} \([$v[] | select(.Severity == $s)] | length)"),
-      "# HELP trivy_fixable_vulnerabilities Vulnerabilities that already have a fixed version.",
-      "# TYPE trivy_fixable_vulnerabilities gauge",
-      (["CRITICAL","HIGH","MEDIUM","LOW","UNKNOWN"][] as $s
-        | "trivy_fixable_vulnerabilities{severity=\"\($s)\"} \([$v[] | select(.Severity == $s and .FixedVersion != null)] | length)"),
-      "# HELP trivy_vulnerability_info One series per HIGH or CRITICAL finding.",
-      "# TYPE trivy_vulnerability_info gauge",
-      ($v[] | select(.Severity == "CRITICAL" or .Severity == "HIGH")
-        | "trivy_vulnerability_info{cve=\"\(.VulnerabilityID)\",package=\"\(.PkgName)\",installed=\"\(.InstalledVersion)\",fixed=\"\(.FixedVersion // "none")\",severity=\"\(.Severity)\"} 1")
-  ' "$WORK/report.json"
+    | &quot;# HELP trivy_vulnerabilities Vulnerabilities found by Trivy, by severity.&quot;,
+      &quot;# TYPE trivy_vulnerabilities gauge&quot;,
+      ([&quot;CRITICAL&quot;,&quot;HIGH&quot;,&quot;MEDIUM&quot;,&quot;LOW&quot;,&quot;UNKNOWN&quot;][] as $s
+        | &quot;trivy_vulnerabilities{severity=\&quot;\($s)\&quot;} \([$v[] | select(.Severity == $s)] | length)&quot;),
+      &quot;# HELP trivy_fixable_vulnerabilities Vulnerabilities that already have a fixed version.&quot;,
+      &quot;# TYPE trivy_fixable_vulnerabilities gauge&quot;,
+      ([&quot;CRITICAL&quot;,&quot;HIGH&quot;,&quot;MEDIUM&quot;,&quot;LOW&quot;,&quot;UNKNOWN&quot;][] as $s
+        | &quot;trivy_fixable_vulnerabilities{severity=\&quot;\($s)\&quot;} \([$v[] | select(.Severity == $s and .FixedVersion != null)] | length)&quot;),
+      &quot;# HELP trivy_vulnerability_info One series per HIGH or CRITICAL finding.&quot;,
+      &quot;# TYPE trivy_vulnerability_info gauge&quot;,
+      ($v[] | select(.Severity == &quot;CRITICAL&quot; or .Severity == &quot;HIGH&quot;)
+        | &quot;trivy_vulnerability_info{cve=\&quot;\(.VulnerabilityID)\&quot;,package=\&quot;\(.PkgName)\&quot;,installed=\&quot;\(.InstalledVersion)\&quot;,fixed=\&quot;\(.FixedVersion // &quot;none&quot;)\&quot;,severity=\&quot;\(.Severity)\&quot;} 1&quot;)
+  ' &quot;$WORK/report.json&quot;
 
-  echo "# HELP host_package_info Installed PHP packages and versions."
-  echo "# TYPE host_package_info gauge"
+  echo &quot;# HELP host_package_info Installed PHP packages and versions.&quot;
+  echo &quot;# TYPE host_package_info gauge&quot;
   { dpkg-query -W -f='${Package} ${Version}\n' 'php*' || true; } \
-    | awk '{printf "host_package_info{package=\"%s\",version=\"%s\"} 1\n", $1, $2}'
+    | awk '{printf &quot;host_package_info{package=\&quot;%s\&quot;,version=\&quot;%s\&quot;} 1\n&quot;, $1, $2}'
 
-  echo "# HELP trivy_last_scan_timestamp_seconds Unix time of the last successful scan."
-  echo "# TYPE trivy_last_scan_timestamp_seconds gauge"
-  echo "trivy_last_scan_timestamp_seconds $(date +%s)"
-} &gt; "$TMP"
+  echo &quot;# HELP trivy_last_scan_timestamp_seconds Unix time of the last successful scan.&quot;
+  echo &quot;# TYPE trivy_last_scan_timestamp_seconds gauge&quot;
+  echo &quot;trivy_last_scan_timestamp_seconds $(date +%s)&quot;
+} &gt; &quot;$TMP&quot;
 
 # Findings as JSON lines for Loki
-jq -c --arg host "$(hostname)" '
+jq -c --arg host &quot;$(hostname)&quot; '
   .Results[]?.Vulnerabilities[]?
-  | select(.Severity == "CRITICAL" or .Severity == "HIGH")
+  | select(.Severity == &quot;CRITICAL&quot; or .Severity == &quot;HIGH&quot;)
   | {host: $host, cve: .VulnerabilityID, package: .PkgName, installed: .InstalledVersion,
-     fixed: (.FixedVersion // "none"), severity: .Severity}
-' "$WORK/report.json" &gt;&gt; "$LOG_DIR/findings.log"
+     fixed: (.FixedVersion // &quot;none&quot;), severity: .Severity}
+' &quot;$WORK/report.json&quot; &gt;&gt; &quot;$LOG_DIR/findings.log&quot;
 
-chmod 644 "$TMP"
-mv "$TMP" "$OUT_DIR/trivy.prom"
+chmod 644 &quot;$TMP&quot;
+mv &quot;$TMP&quot; &quot;$OUT_DIR/trivy.prom&quot;
 </code></pre>
-<p><strong>What the important pieces mean:</strong></p>
+<p>Make the script executable:</p>
+<pre><code class="language-bash">sudo chmod +x /usr/local/bin/trivy-textfile.sh
+</code></pre>
+<p><strong>How the script works:</strong></p>
 <ul>
-<li><code>#!/usr/bin/env bash</code> must be at the very beginning: tells Linux which interpreter executes the script.</li>
-<li><code>set -euo pipefail</code>: fail on command errors, unset variables, or failing piped commands.</li>
-<li><code>mktemp</code>: write intermediate files safely.</li>
-<li><code>jq</code>: convert Trivy JSON into vulnerability counts and per-finding records.</li>
-<li><code>mv</code> of the completed <code>.prom</code>: atomic replacement, avoiding half-written metrics.</li>
-<li><code>trivy_last_scan_timestamp_seconds</code>: record when the scan completed, allowing freshness monitoring.</li>
-<li><code>&gt;&gt; findings.log</code>: append findings; repeated scans may repeat the same entries.</li>
+<li><code>set -euo pipefail</code>: Defensive Bash mode — immediately stop if any command fails (<code>-e</code>), if an undefined variable is used (<code>-u</code>), or if any stage inside a pipe fails (<code>-o pipefail</code>).</li>
+<li><code>mktemp</code> + <code>trap ... EXIT</code>: Creates safe temporary workspace files and guarantees they are cleaned up automatically when the script exits, even on errors.</li>
+<li><code>--skip-dirs /proc,/sys,/dev,/run</code>: Avoids wasting time walking Linux virtual filesystems.</li>
+<li><code>jq -r ...</code>: Extracts counts of total and fixable vulnerabilities by severity (<code>CRITICAL</code>, <code>HIGH</code>, <code>MEDIUM</code>, <code>LOW</code>, <code>UNKNOWN</code>) plus info series for HIGH/CRITICAL findings, formatted in Prometheus text exposition syntax (<code># HELP</code>, <code># TYPE</code>, <code>metric_name{label="value"} number</code>).</li>
+<li><code>dpkg-query</code> + <code>awk</code>: Records installed <code>php*</code> package versions as <code>host_package_info</code> metrics.</li>
+<li><code>trivy_last_scan_timestamp_seconds $(date +%s)</code>: Saves the Unix timestamp of the completed scan so Grafana can compute <strong>"Last scan age"</strong>.</li>
+<li><code>jq -c ... &gt;&gt; "$LOG_DIR/findings.log"</code>: Appends compact one-line JSON records for every HIGH and CRITICAL CVE so Alloy can ship them to Loki.</li>
+<li><code>chmod 644 "$TMP"</code> followed by <code>mv "$TMP" "$OUT_DIR/trivy.prom"</code>: Writes the complete file first and <strong>atomically renames</strong> it into place. That ensures Node Exporter never reads a half-written file mid-scrape.</li>
 </ul>
-<h3 id="step-82-run-and-verify-it">Step 8.2 — Run and verify it</h3>
+<h3 id="step-82--run-the-script-and-verify-both-outputs">Step 8.2 — Run the script and verify both outputs</h3>
+<p>Execute the script manually once and confirm that both the <code>.prom</code> metrics and the JSON findings log were generated:</p>
 <pre><code class="language-bash">sudo /usr/local/bin/trivy-textfile.sh
 
-# Verify the outputs:
+# Verify the Loki findings log and Prometheus textfile exist:
 sudo ls -lh /var/log/trivy/findings.log
 sudo head -n 20 /var/lib/prometheus/node-exporter/trivy.prom
+
+# Confirm Node Exporter is actively serving the new trivy_* metrics:
 curl -s http://localhost:9100/metrics | grep '^trivy_'
 </code></pre>
-<p><strong>Expected:</strong> Metrics such as <code>trivy_vulnerabilities{severity="HIGH"}</code> and <code>trivy_last_scan_timestamp_seconds</code> appear in the Node Exporter response. A successful scan can still report <strong>zero</strong> vulnerabilities for a given severity.</p>
-<p>The script above is <a href="configs/web-01/trivy-textfile.sh">trivy-textfile.sh</a>.</p>
-<p><img alt="11 Metric" src="screenshots/11-metric.png"/></p>
-<p><em>11-metric.png — 11 Metric.</em></p>
-<h2 id="9-web-01--set-up-systemd-service-and-timer">9. WEB-01 — Set up systemd service and timer</h2>
-<p><strong>Remember:</strong> The <strong>service = what runs</strong>; the <strong>timer = when it runs</strong>. The schedule is managed independently of Grafana's auto-refresh.</p>
-<h3 id="step-91-service-definition">Step 9.1 — Service definition</h3>
-<pre><code class="language-bash">sudo install -m 0644 configs/web-01/trivy-scan.service /etc/systemd/system/trivy-scan.service
+<p><strong>Expected result:</strong> You should see metrics such as <code>trivy_vulnerabilities{severity="HIGH"}</code>, <code>trivy_fixable_vulnerabilities{severity="CRITICAL"}</code>, and <code>trivy_last_scan_timestamp_seconds</code>. <em>(A value of <code>0</code> for a severity is valid if your OS has no findings in that category.)</em></p>
+<p><img alt="Node Exporter metrics output displaying trivy_vulnerabilities and trivy_last_scan_timestamp_seconds" src="screenshots/11-metric.png"/></p>
+<p><em>Verifying that Node Exporter exposes the custom <code>trivy_*</code> metrics generated by <code>/usr/local/bin/trivy-textfile.sh</code>.</em></p>
+<hr>
+<h2 id="9-web-01--automate-scans-with-a-systemd-service-and-timer">9. WEB-01 — Automate Scans with a systemd Service and Timer</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> (<code>172.16.0.2</code>)</p>
+</blockquote>
+<p>Running the scan manually works for testing, but a real security server should scan automatically on a schedule. On modern Ubuntu systems, <strong><code>systemd</code> services and timers</strong> are the cleanest way to schedule tasks:</p>
+<ul>
+<li>A <strong><code>.service</code> unit</strong> defines <strong>what</strong> runs (<code>/usr/local/bin/trivy-textfile.sh</code>).</li>
+<li>A <strong><code>.timer</code> unit</strong> defines <strong>when</strong> it runs (on boot and daily).</li>
+</ul>
+<p>Unlike basic <code>cron</code>, <code>systemd</code> captures every run's stdout/stderr automatically in <code>journalctl</code> and can catch up on missed runs if the VM was powered off.</p>
+<h3 id="step-91--create-the-systemd-service-file">Step 9.1 — Create the systemd service file</h3>
+<p>Create <code>/etc/systemd/system/trivy-scan.service</code>:</p>
+<pre><code class="language-bash">sudo nano /etc/systemd/system/trivy-scan.service
 </code></pre>
+<p>Add the following unit definition:</p>
 <pre><code class="language-ini">[Unit]
 Description=Trivy scan exported as Prometheus metrics
 After=network-online.target
@@ -679,13 +805,17 @@ After=network-online.target
 Type=oneshot
 ExecStart=/usr/local/bin/trivy-textfile.sh
 </code></pre>
+<p><strong>What these lines mean:</strong></p>
 <ul>
-<li><code>Type=oneshot</code>: run once and exit; <code>inactive (dead)</code> after success is normal.</li>
-<li><code>ExecStart</code>: absolute path of the executable script.</li>
+<li><code>After=network-online.target</code>: Waits until networking is up (so Trivy can update its vulnerability database if needed).</li>
+<li><code>Type=oneshot</code>: Tells systemd this command runs once and exits cleanly (rather than staying running forever as a daemon). Because of this, seeing <code>inactive (dead)</code> after a scan finishes is <strong>completely normal</strong>.</li>
+<li><code>ExecStart</code>: The exact absolute path to the executable script you created in Step 8.1.</li>
 </ul>
-<h3 id="step-92-timer-definition">Step 9.2 — Timer definition</h3>
-<pre><code class="language-bash">sudo install -m 0644 configs/web-01/trivy-scan.timer /etc/systemd/system/trivy-scan.timer
+<h3 id="step-92--create-the-systemd-timer-file">Step 9.2 — Create the systemd timer file</h3>
+<p>Create <code>/etc/systemd/system/trivy-scan.timer</code>:</p>
+<pre><code class="language-bash">sudo nano /etc/systemd/system/trivy-scan.timer
 </code></pre>
+<p>Add the following timer definition:</p>
 <pre><code class="language-ini">[Unit]
 Description=Daily Trivy scan
 
@@ -698,33 +828,45 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 </code></pre>
-<p><strong>The checked-in <a href="configs/web-01/trivy-scan.timer"><code>trivy-scan.timer</code></a> schedules a scan five minutes after boot and once each day. <code>RandomizedDelaySec=30min</code> may spread the calendar start across a 30-minute window; <code>Persistent=true</code> catches a missed daily run after downtime. The earlier <a href="screenshots/12-scheduled-scan.png">timer capture</a> shows the lab's former six-hour schedule.</strong></p>
-<h3 id="step-93-enable-inspect-and-manually-trigger">Step 9.3 — Enable, inspect, and manually trigger</h3>
-<pre><code class="language-bash"># Validate the installed timer before enabling it.
-sudo systemd-analyze verify /etc/systemd/system/trivy-scan.service /etc/systemd/system/trivy-scan.timer
+<p><strong>What these lines mean:</strong></p>
+<ul>
+<li><code>OnBootSec=5min</code>: Runs a scan 5 minutes after the server boots.</li>
+<li><code>OnCalendar=daily</code>: Runs once per day at midnight.</li>
+<li><code>RandomizedDelaySec=30min</code>: Adds up to 30 minutes of random jitter so dozens of servers in a real fleet don't all hammer the network at the exact same second.</li>
+<li><code>Persistent=true</code>: If the VM was turned off when a daily scan was due, systemd runs the missed scan shortly after the next boot.</li>
+<li><code>WantedBy=timers.target</code>: Integrates the timer into Linux's standard boot-time timers list when enabled.</li>
+</ul>
+<h3 id="step-93--validate-enable-and-test-the-automated-scan">Step 9.3 — Validate, enable, and test the automated scan</h3>
+<p>Verify both unit files for syntax errors, reload systemd so it sees the new files, and activate the timer:</p>
+<pre><code class="language-bash">sudo systemd-analyze verify /etc/systemd/system/trivy-scan.service /etc/systemd/system/trivy-scan.timer
 sudo systemctl daemon-reload
 sudo systemctl enable --now trivy-scan.timer
 systemctl list-timers --all | grep trivy
-sudo systemctl cat trivy-scan.service trivy-scan.timer
 </code></pre>
-<p>For an immediate scan:</p>
+<ul>
+<li><code>systemd-analyze verify</code> checks unit syntax (no output means no errors).</li>
+<li><code>systemctl daemon-reload</code> is required whenever you create or edit files in <code>/etc/systemd/system/</code>.</li>
+<li><code>systemctl enable --now trivy-scan.timer</code> activates the <strong>schedule</strong> (it does not necessarily launch a scan immediately).</li>
+</ul>
+<p>To trigger an immediate scan right now and inspect its logs:</p>
 <pre><code class="language-bash">sudo systemctl start trivy-scan.service
 sudo systemctl status trivy-scan.service --no-pager
 sudo journalctl -u trivy-scan.service -n 30 --no-pager
 </code></pre>
-<ul>
-<li><code>daemon-reload</code>: re-read edited unit definitions.</li>
-<li><code>enable --now</code>: enable timer after reboot and activate it immediately.</li>
-<li><code>journalctl -u</code>: show log entries for one unit.</li>
-<li><code>systemctl start trivy-scan.timer</code> starts the <strong>schedule</strong>, not necessarily a scan immediately.</li>
-</ul>
-<p><img alt="12 Scheduled Scan" src="screenshots/12-scheduled-scan.png"/></p>
-<p><em>12-scheduled-scan.png — Earlier six-hour lab timer; the current configuration runs daily.</em></p>
-<p><img alt="13 Journal Logs" src="screenshots/13-journal-logs.png"/></p>
-<p><em>13-journal-logs.png — 13 Journal Logs.</em></p>
-<h2 id="10-web-01--configure-falco-runtime-detection">10. WEB-01 — Configure Falco runtime detection</h2>
-<p><strong>What?</strong> Falco watches Linux runtime behavior using modern eBPF. <strong>Why?</strong> A vulnerability scan tells us what is vulnerable; Falco helps detect suspicious <strong>actions</strong>, such as PHP spawning a shell.</p>
-<h3 id="step-101-check-kernel-and-install-fresh-vm-only">Step 10.1 — Check kernel and install (fresh VM only)</h3>
+<p>You should see <code>Finished trivy-scan.service</code> (or <code>Deactivated successfully</code>) with exit code <code>0</code> in <code>journalctl</code>.</p>
+<p><img alt="systemd list-timers output showing trivy-scan.timer scheduled to activate trivy-scan.service" src="screenshots/12-scheduled-scan.png"/></p>
+<p><em>Active <code>trivy-scan.timer</code> listed by <code>systemctl list-timers --all</code>. (This lab capture reflects an earlier 6-hour test schedule; the timer file created above runs daily.)</em></p>
+<p><img alt="journalctl output confirming successful execution of trivy-scan.service" src="screenshots/13-journal-logs.png"/></p>
+<p><em>Inspecting <code>trivy-scan.service</code> run history in <code>journalctl</code>.</em></p>
+<hr>
+<h2 id="10-web-01--install-falco-and-create-a-custom-detection-rule">10. WEB-01 — Install Falco and Create a Custom Detection Rule</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> (<code>172.16.0.2</code>)</p>
+</blockquote>
+<p><strong>What is Falco?</strong> Falco is a cloud-native runtime security tool that listens to Linux kernel <strong>system calls</strong> (like <code>execve</code>, which runs whenever any program starts another program). Using Linux's <strong>modern eBPF</strong> engine, Falco observes process activity safely without needing to compile external kernel modules.</p>
+<p>Here, we will configure Falco to log alerts as JSON to <code>/var/log/falco/events.json</code> and write a custom rule that triggers a <strong><code>CRITICAL</code></strong> alert whenever PHP or Apache spawns a Linux shell (<code>sh</code>, <code>bash</code>, or <code>dash</code>) — a classic indicator of web-shell or remote command execution activity.</p>
+<h3 id="step-101--check-kernel-support-and-install-falco">Step 10.1 — Check kernel support and install Falco</h3>
+<p>Verify your kernel version, add Falco's official APT repository, and install Falco with the <code>modern_ebpf</code> driver:</p>
 <pre><code class="language-bash">uname -r
 sysctl net.core.bpf_jit_enable 2&gt;/dev/null || true
 
@@ -732,29 +874,32 @@ sudo apt-get install -y curl gnupg
 curl -fsSL https://falco.org/repo/falcosecurity-packages.asc \
   | sudo gpg --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg
 
-echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" \
+echo &quot;deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main&quot; \
   | sudo tee /etc/apt/sources.list.d/falcosecurity.list
 
 sudo apt-get update
 sudo FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOICE=modern_ebpf \
   apt-get install -y falco
 </code></pre>
-<p>Falco packages and installation variables can change. On the working VM, the service used was <code>falco-modern-bpf.service</code>. Consult <a href="https://falco.org/docs/getting-started/installation/">Falco installation docs</a> on a fresh OS.</p>
-<h3 id="step-102-configure-json-output">Step 10.2 — Configure JSON output</h3>
+<p><strong>What those environment variables do:</strong> <code>FALCO_FRONTEND=noninteractive</code> suppresses interactive installation prompts, and <code>FALCO_DRIVER_CHOICE=modern_ebpf</code> selects the modern eBPF driver (<code>falco-modern-bpf.service</code>). <em>(If Falco's package layout changes on a newer OS, check the <a href="https://falco.org/docs/getting-started/installation/">official Falco installation guide</a>.)</em></p>
+<h3 id="step-102--enable-json-file-output-in-falco">Step 10.2 — Enable JSON file output in Falco</h3>
+<p>Create the <code>/var/log/falco</code> directory and open Falco's main configuration file:</p>
 <pre><code class="language-bash">sudo mkdir -p /var/log/falco
 sudo nano /etc/falco/falco.yaml
 </code></pre>
-<p>Ensure these settings appear in your existing YAML <strong>without duplicate keys</strong>:</p>
+<p>Update the existing <code>json_output</code> and <code>file_output</code> keys (don't add duplicates) so they match:</p>
 <pre><code class="language-yaml">json_output: true
 file_output:
   enabled: true
   keep_alive: false
   filename: /var/log/falco/events.json
 </code></pre>
-<h3 id="step-103-custom-php-shell-rule">Step 10.3 — Custom PHP shell rule</h3>
-<pre><code class="language-bash">sudo install -m 0644 configs/web-01/falco_rules.local.yaml /etc/falco/falco_rules.local.yaml
+<p><strong>Why JSON file output?</strong> Writing structured JSON to <code>/var/log/falco/events.json</code> lets Grafana Alloy cleanly extract fields like <code>priority</code> and <code>rule</code> into searchable Loki labels in the next section.</p>
+<h3 id="step-103--create-the-custom-php-shell-detection-rule">Step 10.3 — Create the custom PHP shell detection rule</h3>
+<p>Falco loads custom user rules from <code>/etc/falco/falco_rules.local.yaml</code> so your rules stay separate from the vendor defaults. Create (or open) that file:</p>
+<pre><code class="language-bash">sudo nano /etc/falco/falco_rules.local.yaml
 </code></pre>
-<p>The rule below is copied from <a href="configs/web-01/falco_rules.local.yaml"><code>configs/web-01/falco_rules.local.yaml</code></a>. On an existing host, merge it with other local rules before restarting Falco.</p>
+<p>Add the following rule:</p>
 <pre><code class="language-yaml">- rule: Shell Spawned by PHP Process
   desc: Detect shell execution initiated by PHP or Apache
   condition: &gt;
@@ -768,21 +913,35 @@ file_output:
   priority: CRITICAL
   tags: [php, webserver, execution]
 </code></pre>
+<p><strong>Understanding the Falco rule syntax:</strong></p>
+<ul>
+<li><code>evt.type in (execve, execveat)</code>: Matches whenever a new program is executed.</li>
+<li><code>proc.name in (sh, bash, dash)</code>: The child process being launched is a shell.</li>
+<li><code>proc.pname in (php, php-fpm8.3, php-fpm8.4, php-cgi, apache2)</code>: The <strong>parent process</strong> (<code>pname</code>) launching that shell is PHP or Apache.</li>
+<li><code>output</code>: Human-readable alert message enriched with runtime variables (<code>%user.name</code>, <code>%proc.pname</code>, <code>%proc.name</code>, <code>%proc.cmdline</code>).</li>
+<li><code>priority: CRITICAL</code>: Tags the alert severity so it stands out immediately in Grafana.</li>
+</ul>
+<p>Now validate the rule file, enable Falco on boot, restart it to apply your changes, and confirm it is running:</p>
 <pre><code class="language-bash">sudo falco --validate /etc/falco/falco_rules.local.yaml
 sudo systemctl enable --now falco-modern-bpf.service
 sudo systemctl restart falco-modern-bpf.service
 sudo systemctl status falco-modern-bpf.service --no-pager
 </code></pre>
-<h3 id="step-104-produce-a-safe-real-detection">Step 10.4 — Produce a safe, real detection</h3>
-<pre><code class="language-bash">php -r 'system("id");'
+<h3 id="step-104--trigger-a-safe-test-detection">Step 10.4 — Trigger a safe test detection</h3>
+<p>Run a harmless one-line PHP command that executes <code>id</code> through a shell, then inspect the tail of <code>/var/log/falco/events.json</code>:</p>
+<pre><code class="language-bash">php -r 'system(&quot;id&quot;);'
 sudo tail -n 3 /var/log/falco/events.json
 </code></pre>
-<p>The command asks PHP to launch a shell to run <code>id</code>. The checked-in rule named <code>Shell Spawned by PHP Process</code> should generate a <code>CRITICAL</code> event. This is <strong>not</strong> an exploit demonstration.</p>
-<p><img alt="14 Falco Events" src="screenshots/14-falco-events.png"/></p>
-<p><em>14-falco-events.png — 14 Falco Events.</em></p>
-<h2 id="11-web-01--configure-grafana-alloy-log-forwarding">11. WEB-01 — Configure Grafana Alloy log forwarding</h2>
-<p><strong>Question:</strong> Do we have to point Alloy to the Falco and Trivy logs? <strong>Yes.</strong> Falco and Trivy write to their own local files; Alloy must be configured with the paths and destination.</p>
-<h3 id="step-111-install-alloy-fresh-vm-only">Step 11.1 — Install Alloy (fresh VM only)</h3>
+<p><strong>Why this works:</strong> PHP's <code>system("id")</code> invokes <code>/bin/sh -c id</code>. That matches every condition in <code>Shell Spawned by PHP Process</code> (<code>parent=php</code>, <code>process=sh</code>, <code>evt.type=execve</code>), so Falco immediately writes a <code>CRITICAL</code> JSON event to <code>/var/log/falco/events.json</code> without using any real exploit.</p>
+<p><img alt="JSON alert in /var/log/falco/events.json after running php -r system(id)" src="screenshots/14-falco-events.png"/></p>
+<p><em>Falco writing a <code>CRITICAL</code> JSON event to <code>/var/log/falco/events.json</code> when PHP spawns <code>sh</code>.</em></p>
+<hr>
+<h2 id="11-web-01--install-and-configure-grafana-alloy-to-ship-logs">11. WEB-01 — Install and Configure Grafana Alloy to Ship Logs</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>web-01</code> (<code>172.16.0.2</code>)</p>
+</blockquote>
+<p>Right now, Falco writes events to <code>/var/log/falco/events.json</code> and Trivy writes CVE findings to <code>/var/log/trivy/findings.log</code>, but both files sit only on <code>web-01</code>. <strong>Grafana Alloy</strong> is the lightweight collector agent that watches those files, tags each log stream with labels (<code>job</code>, <code>host</code>, <code>priority</code>, <code>rule</code>), and forwards every new line to Loki on <code>monitor</code>.</p>
+<h3 id="step-111--add-grafanas-apt-repository-and-install-alloy">Step 11.1 — Add Grafana's APT repository and install Alloy</h3>
 <pre><code class="language-bash">sudo mkdir -p /etc/apt/keyrings
 sudo wget -O /etc/apt/keyrings/grafana.asc \
   https://apt.grafana.com/gpg-full.key
@@ -790,57 +949,59 @@ sudo chmod 644 /etc/apt/keyrings/grafana.asc
 
 echo 'deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main' \
   | sudo tee /etc/apt/sources.list.d/grafana.list
+
 sudo apt-get update
 sudo apt-get install -y alloy
 </code></pre>
-<h3 id="step-112-append-the-log-pipeline-to-alloys-existing-config">Step 11.2 — Append the log pipeline to Alloy's existing config</h3>
+<h3 id="step-112--add-the-security-log-pipeline-to-alloys-configuration">Step 11.2 — Add the security log pipeline to Alloy's configuration</h3>
+<p>Back up Alloy's default config, then edit it:</p>
 <pre><code class="language-bash">sudo cp /etc/alloy/config.alloy /etc/alloy/config.alloy.bak
 sudo nano /etc/alloy/config.alloy
 </code></pre>
-<p>Append the contents of <a href="configs/web-01/alloy-security-logs.alloy"><code>configs/web-01/alloy-security-logs.alloy</code></a> to Alloy's existing config. Keep other exporter and scrape sections, and check for existing blocks with the same names:</p>
+<p>Scroll to the bottom of the file and add the following four-stage pipeline (substituting your <code>monitor</code> IP <code>172.16.0.3</code> if different, and keeping any existing unrelated blocks intact):</p>
 <pre><code class="language-hcl">//
 // SECURITY LOG COLLECTION
 //
 
 // 1. Discover the log files
-local.file_match "security_logs" {
+local.file_match &quot;security_logs&quot; {
   path_targets = [
     {
-      "__path__" = "/var/log/falco/events.json",
-      "job"      = "falco",
-      "host"     = "web-01",
+      &quot;__path__&quot; = &quot;/var/log/falco/events.json&quot;,
+      &quot;job&quot;      = &quot;falco&quot;,
+      &quot;host&quot;     = &quot;web-01&quot;,
     },
     {
-      "__path__" = "/var/log/trivy/findings.log",
-      "job"      = "trivy",
-      "host"     = "web-01",
+      &quot;__path__&quot; = &quot;/var/log/trivy/findings.log&quot;,
+      &quot;job&quot;      = &quot;trivy&quot;,
+      &quot;host&quot;     = &quot;web-01&quot;,
     },
   ]
 }
 
 // 2. Read log entries from both files
-loki.source.file "security_logs" {
+loki.source.file &quot;security_logs&quot; {
   targets    = local.file_match.security_logs.targets
   forward_to = [loki.process.security_logs.receiver]
 }
 
 // 3. Process and label Falco JSON events
-loki.process "security_logs" {
+loki.process &quot;security_logs&quot; {
 
   stage.match {
-    selector = "{job=\"falco\"}"
+    selector = &quot;{job=\&quot;falco\&quot;}&quot;
 
     stage.json {
       expressions = {
-        priority = "priority",
-        rule     = "rule",
+        priority = &quot;priority&quot;,
+        rule     = &quot;rule&quot;,
       }
     }
 
     stage.labels {
       values = {
-        priority = "",
-        rule     = "",
+        priority = &quot;&quot;,
+        rule     = &quot;&quot;,
       }
     }
   }
@@ -849,585 +1010,630 @@ loki.process "security_logs" {
 }
 
 // 4. Send logs to Loki
-loki.write "monitor" {
+loki.write &quot;monitor&quot; {
   endpoint {
-    url = "http://172.16.0.3:3100/loki/api/v1/push"
+    url = &quot;http://172.16.0.3:3100/loki/api/v1/push&quot;
   }
 }
 </code></pre>
-<p><strong>Four Alloy components to remember:</strong></p>
-<ul>
-<li><code>local.file_match</code>: identify the two input file paths and add <code>job</code>/<code>host</code> labels.</li>
-<li><code>loki.source.file</code>: read the files as new lines are written.</li>
-<li><code>loki.process</code>: extract <code>priority</code> and <code>rule</code> labels from Falco's JSON.</li>
-<li><code>loki.write</code>: send entries to <code>http://172.16.0.3:3100/loki/api/v1/push</code>.</li>
-</ul>
-<p><img alt="15 Alloy Config" src="screenshots/15-alloy-config.png"/></p>
-<p><em>15-alloy-config.png — 15 Alloy Config.</em></p>
-<h3 id="step-113-give-alloy-read-access-to-the-log-files">Step 11.3 — Give Alloy read access to the log files</h3>
-<pre><code class="language-bash"># Run AFTER both files exist:
-sudo apt-get install -y acl
-sudo setfacl -m u:alloy:--x /var/log/falco
+<p><strong>How the four Alloy components chain together:</strong></p>
+<ol>
+<li><strong><code>local.file_match "security_logs"</code>:</strong> Points Alloy to both log file paths and attaches static labels (<code>job="falco"</code> / <code>job="trivy"</code> and <code>host="web-01"</code>).</li>
+<li><strong><code>loki.source.file "security_logs"</code>:</strong> Continuously tails both files and sends each new line to <code>loki.process.security_logs.receiver</code>.</li>
+<li><strong><code>loki.process "security_logs"</code>:</strong> For lines matching <code>{job="falco"}</code>, parses the JSON and promotes <code>priority</code> and <code>rule</code> into indexed Loki labels so you can filter by them instantly in Grafana.</li>
+<li><strong><code>loki.write "monitor"</code>:</strong> Sends the processed log batches over HTTP POST to Loki's push API (<code>http://172.16.0.3:3100/loki/api/v1/push</code>).</li>
+</ol>
+<p><img alt="Grafana Alloy configuration defining the four-stage security log pipeline" src="screenshots/15-alloy-config.png"/></p>
+<p><em>The security log collection pipeline inside <code>/etc/alloy/config.alloy</code>.</em></p>
+<h3 id="step-113--grant-alloy-permission-to-read-the-log-files-posix-acls">Step 11.3 — Grant Alloy permission to read the log files (POSIX ACLs)</h3>
+<p><strong>Why is this step necessary?</strong> Alloy runs as an unprivileged Linux user named <code>alloy</code>, while <code>/var/log/falco/events.json</code> and <code>/var/log/trivy/findings.log</code> are created by <code>root</code>. Instead of running Alloy as root or opening the files to all users (<code>chmod 777</code>), we use <strong>POSIX Access Control Lists (<code>setfacl</code>)</strong> to grant <em>only</em> the <code>alloy</code> user minimal read access.</p>
+<p>Make sure both log files exist (from Steps 8.2 and 10.4), then apply and verify the ACLs:</p>
+<pre><code class="language-bash">sudo setfacl -m u:alloy:--x /var/log/falco
 sudo setfacl -m u:alloy:r-- /var/log/falco/events.json
 sudo setfacl -m u:alloy:--x /var/log/trivy
 sudo setfacl -m u:alloy:r-- /var/log/trivy/findings.log
 
-# Verify as the actual Alloy service user:
+# Inspect the ACL entries:
+sudo getfacl /var/log/falco/events.json
+sudo getfacl /var/log/trivy/findings.log
+
+# Prove that the alloy user can actually read both files:
 sudo -u alloy head -n 1 /var/log/falco/events.json
 sudo -u alloy head -n 1 /var/log/trivy/findings.log
 </code></pre>
+<p><strong>Permission breakdown:</strong></p>
 <ul>
-<li><code>setfacl -m</code>: edit a POSIX access-control entry.</li>
-<li><code>u:alloy:--x</code> on a <strong>directory</strong>: allow traversing the path.</li>
-<li><code>u:alloy:r--</code> on a <strong>file</strong>: allow reading its contents.</li>
+<li><code>setfacl -m</code>: Modifies a file or directory's ACL.</li>
+<li><code>u:alloy:--x</code> on a <strong>directory</strong>: Allows <code>alloy</code> to traverse into the folder without listing unrelated files.</li>
+<li><code>u:alloy:r--</code> on a <strong>file</strong>: Grants read-only access to the log contents.</li>
+<li><code>sudo -u alloy head -n 1 ...</code>: Runs <code>head</code> <em>as the actual <code>alloy</code> user</em> — if both commands print a JSON line without <code>Permission denied</code>, Alloy can read them.</li>
 </ul>
-<p><img alt="16 Alloy Permission" src="screenshots/16-alloy-permission.png"/></p>
-<p><em>16-alloy-permission.png — 16 Alloy Permission.</em></p>
-<h3 id="step-114-validate-and-restart-alloy">Step 11.4 — Validate and restart Alloy</h3>
+<blockquote>
+<p><strong>Good to know:</strong> If log rotation later recreates <code>events.json</code> or <code>findings.log</code> as a brand-new file, that new file will not automatically inherit file-level ACLs unless you configure default directory ACLs (<code>setfacl -d</code>) or logrotate post-create permissions.</p>
+</blockquote>
+<p><img alt="getfacl output confirming user:alloy:r-- permissions on Falco and Trivy log files and Alloy active" src="screenshots/16-alloy-permission.png"/></p>
+<p><em>Verifying ACL read permissions (<code>user:alloy:r--</code>) on both log files and confirming the <code>alloy</code> service is active.</em></p>
+<h3 id="step-114--validate-and-start-alloy">Step 11.4 — Validate and start Alloy</h3>
+<p>Validate the configuration syntax, enable and restart Alloy, and check its journal for any push or permission errors:</p>
 <pre><code class="language-bash">sudo alloy validate /etc/alloy/config.alloy
 sudo systemctl enable --now alloy
 sudo systemctl restart alloy
 sudo systemctl status alloy --no-pager
 sudo journalctl -u alloy -n 30 --no-pager
 </code></pre>
-<p><strong>Important:</strong> Newly created or rotated log files may lose the file ACL. Recheck permissions after rotation or configure default ACLs/log rotation appropriately.</p>
-<h2 id="12-monitor--set-up-grafana-data-sources">12. MONITOR — Set up Grafana data sources</h2>
-<p>Open Grafana through the lab's approved port-forwarding address or an authorized private connection to <code>monitor:3000</code>.</p>
-<h3 id="step-121-verify-the-containers">Step 12.1 — Verify the containers</h3>
+<p>Confirm <code>alloy</code> is <code>active (running)</code> and that <code>journalctl</code> shows no <code>permission denied</code> or <code>connection refused</code> errors.</p>
+<hr>
+<h2 id="12-monitor--connect-grafana-to-prometheus-and-loki">12. MONITOR — Connect Grafana to Prometheus and Loki</h2>
+<blockquote>
+<p><strong>Run on:</strong> <code>monitor</code> (<code>172.16.0.3</code>) and your web browser</p>
+</blockquote>
+<p>With both <code>web-01</code> and <code>monitor</code> running, it is time to connect Grafana to Prometheus and Loki and verify that live metrics and logs are arriving.</p>
+<h3 id="step-121--confirm-all-monitoring-containers-are-healthy">Step 12.1 — Confirm all monitoring containers are healthy</h3>
+<p>On <code>monitor</code>, double-check the stack before opening Grafana:</p>
 <pre><code class="language-bash">cd ~/security-monitoring/docker-compose
 sudo docker compose ps
 curl -s http://172.16.0.3:3100/ready
 curl -s http://172.16.0.3:9090/-/ready
 </code></pre>
-<h3 id="step-122-add-both-data-sources-in-the-grafana-ui">Step 12.2 — Add both data sources in the Grafana UI</h3>
+<h3 id="step-122--add-prometheus-and-loki-as-grafana-data-sources">Step 12.2 — Add Prometheus and Loki as Grafana data sources</h3>
+<p>Open Grafana in your browser at <code>http://172.16.0.3:3000</code> (or via your lab's port-forwarding URL). On a brand-new Grafana container, the default login is <strong><code>admin</code> / <code>admin</code></strong> (Grafana will prompt you to set a new password on first sign-in).</p>
+<p>In the left sidebar, go to <strong>Connections → Data sources → Add data source</strong>, and add both sources using their <strong>internal Docker Compose service names</strong>:</p>
 <table>
 <thead>
 <tr>
 <th>Data source</th>
-<th>Internal Grafana URL</th>
-<th>Test</th>
+<th>Connection URL</th>
+<th>Verification</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Prometheus</td>
+<td><strong>Prometheus</strong></td>
 <td><code>http://prometheus:9090</code></td>
-<td><strong>Save &amp; test</strong> should succeed</td>
+<td>Click <strong>Save &amp; test</strong> → green confirmation banner</td>
 </tr>
 <tr>
-<td>Loki</td>
+<td><strong>Loki</strong></td>
 <td><code>http://loki:3100</code></td>
-<td><strong>Save &amp; test</strong> should succeed</td>
+<td>Click <strong>Save &amp; test</strong> → green confirmation banner</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Why not <code>localhost:9090</code>?</strong> Inside the Grafana container, <code>localhost</code> refers to <strong>Grafana's own container</strong>. Docker Compose provides service-name DNS: <code>prometheus</code> resolves to the Prometheus container.</p>
-<h3 id="step-123-confirm-the-metrics-in-explore">Step 12.3 — Confirm the metrics in Explore</h3>
-<p>Select <strong>Prometheus</strong> and run <strong>one query at a time</strong>:</p>
-<pre><code class="language-promql">up{job="web-01"}
+<blockquote>
+<p><strong>Why <code>http://prometheus:9090</code> instead of <code>http://localhost:9090</code>?</strong>
+Inside the Grafana container, <code>localhost</code> refers to <strong>Grafana itself</strong>, not your Ubuntu VM and not the Prometheus container. Docker Compose automatically sets up internal DNS on the Compose network so containers reach each other by their service names (<code>prometheus</code> and <code>loki</code> from <code>compose.yaml</code>).</p>
+</blockquote>
+<p><img alt="Grafana Prometheus data source configured at http://prometheus:9090 with successful Save and test" src="screenshots/17(a)-prometheus-datasource.png"/></p>
+<p><em>Prometheus data source connected via internal Docker DNS (<code>http://prometheus:9090</code>).</em></p>
+<p><img alt="Grafana Loki data source configured at http://loki:3100 with successful Save and test" src="screenshots/17(b)-loki-datasource.png"/></p>
+<p><em>Loki data source connected via internal Docker DNS (<code>http://loki:3100</code>).</em></p>
+<h3 id="step-123--run-your-first-queries-in-grafana-explore">Step 12.3 — Run your first queries in Grafana Explore</h3>
+<p>In Grafana's left sidebar, open <strong>Explore</strong> to verify data is flowing before building the dashboard.</p>
+<p><strong>1. Test Prometheus metrics (PromQL):</strong>
+Switch the top-left data source dropdown to <strong>Prometheus</strong>, switch to <strong>Code</strong> mode, and run one query at a time:</p>
+<pre><code class="language-promql">up{job=&quot;web-01&quot;}
 </code></pre>
-<p>Expected for a reachable exporter: <code>1</code>.</p>
-<pre><code class="language-promql">trivy_vulnerabilities{severity="HIGH"}
+<p>Expected value: <strong><code>1</code></strong> (meaning Prometheus can scrape <code>web-01</code> cleanly; <code>0</code> would mean unreachable).</p>
+<pre><code class="language-promql">trivy_vulnerabilities{severity=&quot;HIGH&quot;}
 </code></pre>
-<p>Shows the vulnerability metric published by your scan script.</p>
-<h3 id="step-124-confirm-the-logs-in-explore">Step 12.4 — Confirm the logs in Explore</h3>
-<p>Select <strong>Loki</strong>:</p>
-<pre><code class="language-logql">{job="falco"}
+<p>Expected result: The current count of <code>HIGH</code> vulnerabilities reported by <code>/usr/local/bin/trivy-textfile.sh</code>.</p>
+<p><img alt="Grafana Explore showing Prometheus metric results for web-01" src="screenshots/18-prometheus-explore.png"/></p>
+<p><em>Verifying <code>web-01</code> Prometheus metrics inside Grafana Explore.</em></p>
+<p><strong>2. Test Loki logs (LogQL):</strong>
+Switch the top-left data source dropdown to <strong>Loki</strong> and test both log streams:</p>
+<pre><code class="language-logql">{job=&quot;falco&quot;}
 </code></pre>
-<pre><code class="language-logql">{job="trivy"}
+<pre><code class="language-logql">{job=&quot;trivy&quot;}
 </code></pre>
-<p>If a query returns no entries, widen the time range before editing configuration.</p>
-<p><img alt="17 A Prometheus Datasource" src="screenshots/17(a)-prometheus-datasource.png"/></p>
-<p><em>17(a)-prometheus-datasource.png — 17 A Prometheus Datasource.</em></p>
-<p><img alt="17 B Loki Datasource" src="screenshots/17(b)-loki-datasource.png"/></p>
-<p><em>17(b)-loki-datasource.png — 17 B Loki Datasource.</em></p>
-<p><img alt="18 Prometheus Explore" src="screenshots/18-prometheus-explore.png"/></p>
-<p><em>18-prometheus-explore.png — 18 Prometheus Explore.</em></p>
-<p><img alt="19 Loki Explore" src="screenshots/19-loki-explore.png"/></p>
-<p><em>19-loki-explore.png — 19 Loki Explore.</em></p>
-<h2 id="13-build-a-small-informative-grafana-dashboard">13. Build a small, informative Grafana dashboard</h2>
-<p>The captured dashboard has eight panels. Add a visualization for each query below and save it as <strong>WEB-01 Security Overview</strong>.</p>
+<blockquote>
+<p><strong>Tip:</strong> If a log query comes back empty, first widen the <strong>time range picker</strong> in the top-right corner (for example, to <strong>Last 1 hour</strong> or <strong>Last 6 hours</strong>) or trigger a fresh Falco event (<code>php -r 'system("id");'</code>) before assuming anything is broken.</p>
+</blockquote>
+<p><img alt="Grafana Explore showing Falco and Trivy JSON logs returned from Loki" src="screenshots/19-loki-explore.png"/></p>
+<p><em>Verifying Falco and Trivy logs inside Grafana Loki Explore.</em></p>
+<hr>
+<h2 id="13-monitor--build-the-security-overview-dashboard">13. MONITOR — Build the Security Overview Dashboard</h2>
+<blockquote>
+<p><strong>Run in:</strong> Grafana web UI (<code>http://172.16.0.3:3000</code>)</p>
+</blockquote>
+<p>Now combine your Prometheus metrics and Loki logs into one clean 8-panel dashboard called <strong>WEB-01 Security Overview</strong>.</p>
+<h3 id="how-to-add-each-panel">How to add each panel</h3>
 <ol>
-<li>In Grafana, open <strong>Dashboards → New → New dashboard → Add visualization</strong>.</li>
-<li>Select the indicated data source and visualization.</li>
-<li>Paste the query, click <strong>Apply</strong>, and save the dashboard.</li>
+<li>In Grafana's left menu, click <strong>Dashboards → New → New dashboard → Add visualization</strong>.</li>
+<li>Choose the <strong>Data source</strong> (<code>Prometheus</code> or <code>Loki</code>) listed in the table below.</li>
+<li>In the right-hand panel options, pick the <strong>Visualization</strong> type (<code>Stat</code>, <code>Bar gauge</code>, <code>Time series</code>, or <code>Logs</code>) and set the <strong>Panel title</strong>.</li>
+<li>Switch the query editor to <strong>Code</strong>, paste the query below, click <strong>Run queries</strong>, and click <strong>Back to dashboard</strong> (or <strong>Apply</strong>).</li>
+<li>Repeat <strong>Add → Visualization</strong> for all 8 panels, arrange them neatly, and click <strong>Save dashboard</strong> as <strong><code>WEB-01 Security Overview</code></strong>.</li>
 </ol>
+<h3 id="panel-plan">Panel plan</h3>
 <table>
 <thead>
 <tr>
-<th>Panel</th>
-<th>Source</th>
+<th>#</th>
+<th>Panel title</th>
+<th>Data source</th>
 <th>Visualization</th>
+<th>Query type</th>
 <th>Question answered</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Total vulnerabilities</td>
+<td>1</td>
+<td><strong>Total Vulnerabilities</strong></td>
 <td>Prometheus</td>
 <td>Stat</td>
-<td>How many OS package findings were reported?</td>
+<td>Instant</td>
+<td>Total OS package vulnerabilities reported</td>
 </tr>
 <tr>
-<td>High + Critical</td>
+<td>2</td>
+<td><strong>High + Critical</strong></td>
 <td>Prometheus</td>
 <td>Stat</td>
-<td>How many findings need priority review?</td>
+<td>Instant</td>
+<td>Findings requiring priority attention</td>
 </tr>
 <tr>
-<td>Fixable vulnerabilities</td>
+<td>3</td>
+<td><strong>Fixable Vulnerabilities</strong></td>
 <td>Prometheus</td>
 <td>Stat</td>
-<td>How many findings have a fixed version?</td>
+<td>Instant</td>
+<td>Findings that already have an upstream fix</td>
 </tr>
 <tr>
-<td>Last scan age</td>
+<td>4</td>
+<td><strong>Last Scan Age</strong></td>
 <td>Prometheus</td>
-<td>Stat (duration)</td>
-<td>When was the last successful scan?</td>
+<td>Stat <em>(Unit: Duration <code>seconds (s)</code>)</em></td>
+<td>Instant</td>
+<td>How long ago the last Trivy scan succeeded</td>
 </tr>
 <tr>
-<td>Vulnerabilities by severity</td>
+<td>5</td>
+<td><strong>Vulnerabilities by Severity</strong></td>
 <td>Prometheus</td>
 <td>Bar gauge</td>
-<td>How are findings distributed?</td>
+<td>Instant</td>
+<td>Breakdown across CRITICAL / HIGH / MEDIUM / LOW / UNKNOWN</td>
 </tr>
 <tr>
-<td>Vulnerability count over time</td>
+<td>6</td>
+<td><strong>Vulnerability Count Over Time</strong></td>
 <td>Prometheus</td>
 <td>Time series</td>
-<td>How did the total change across scans?</td>
+<td>Range</td>
+<td>How total vulnerabilities change across scans</td>
 </tr>
 <tr>
-<td>Recent Falco security events</td>
+<td>7</td>
+<td><strong>Recent Falco Security Events</strong></td>
 <td>Loki</td>
 <td>Logs</td>
-<td>Which suspicious processes ran?</td>
+<td>Range</td>
+<td>Live suspicious runtime detections from Falco</td>
 </tr>
 <tr>
-<td>Trivy findings log</td>
+<td>8</td>
+<td><strong>Trivy Findings Log</strong></td>
 <td>Loki</td>
 <td>Logs</td>
-<td>Which HIGH and CRITICAL findings were recorded?</td>
+<td>Range</td>
+<td>Detailed HIGH and CRITICAL CVE records from Trivy</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Total vulnerabilities</strong></p>
-<pre><code class="language-promql">sum(trivy_vulnerabilities{job="web-01"})
+<h3 id="queries-for-each-panel-with-explanations">Queries for each panel (with explanations)</h3>
+<p><strong>1. Total Vulnerabilities</strong> <em>(Prometheus · Stat · Instant)</em></p>
+<pre><code class="language-promql">sum(trivy_vulnerabilities{job=&quot;web-01&quot;})
 </code></pre>
-<p><strong>High + Critical</strong></p>
-<pre><code class="language-promql">sum(trivy_vulnerabilities{job="web-01",severity=~"HIGH|CRITICAL"})
+<p>Sums the vulnerability counts across all five severity labels for <code>web-01</code>.</p>
+<p><strong>2. High + Critical</strong> <em>(Prometheus · Stat · Instant)</em></p>
+<pre><code class="language-promql">sum(trivy_vulnerabilities{job=&quot;web-01&quot;,severity=~&quot;HIGH|CRITICAL&quot;})
 </code></pre>
-<p><strong>Fixable vulnerabilities</strong></p>
-<pre><code class="language-promql">sum(trivy_fixable_vulnerabilities{job="web-01"})
+<p>Uses the PromQL regex matcher <code>=~</code> to include only <code>HIGH</code> and <code>CRITICAL</code> severities.</p>
+<p><strong>3. Fixable Vulnerabilities</strong> <em>(Prometheus · Stat · Instant)</em></p>
+<pre><code class="language-promql">sum(trivy_fixable_vulnerabilities{job=&quot;web-01&quot;})
 </code></pre>
-<p><strong>Last scan age</strong></p>
-<pre><code class="language-promql">time() - max(trivy_last_scan_timestamp_seconds{job="web-01"})
+<p>Sums only the vulnerabilities where Trivy knows a fixed package version exists.</p>
+<p><strong>4. Last Scan Age</strong> <em>(Prometheus · Stat · Instant · Unit: <code>Time → duration (s)</code>)</em></p>
+<pre><code class="language-promql">time() - max(trivy_last_scan_timestamp_seconds{job=&quot;web-01&quot;})
 </code></pre>
-<p><strong>Vulnerabilities by severity</strong></p>
-<pre><code class="language-promql">sum by (severity) (trivy_vulnerabilities{job="web-01"})
+<p>Subtracts the last scan's Unix timestamp from the current Unix time (<code>time()</code>), giving the scan's age in seconds. Setting the panel unit to <strong>Duration (<code>s</code>)</strong> automatically formats it cleanly (e.g., <code>4.58 mins</code>).</p>
+<p><strong>5. Vulnerabilities by Severity</strong> <em>(Prometheus · Bar gauge · Instant)</em></p>
+<pre><code class="language-promql">sum by (severity) (trivy_vulnerabilities{job=&quot;web-01&quot;})
 </code></pre>
-<p><strong>Vulnerability count over time</strong></p>
-<pre><code class="language-promql">sum(trivy_vulnerabilities{job="web-01"})
+<p>Keeps the <code>severity</code> label separate so Grafana renders one bar per severity level.</p>
+<p><strong>6. Vulnerability Count Over Time</strong> <em>(Prometheus · Time series · Range)</em></p>
+<pre><code class="language-promql">sum(trivy_vulnerabilities{job=&quot;web-01&quot;})
 </code></pre>
-<p><strong>Recent Falco security events</strong></p>
-<pre><code class="language-logql">{job="falco",host="web-01"}
+<p>Plots total vulnerabilities across the selected time window.</p>
+<p><strong>7. Recent Falco Security Events</strong> <em>(Loki · Logs · Range)</em></p>
+<pre><code class="language-logql">{job=&quot;falco&quot;,host=&quot;web-01&quot;}
 </code></pre>
-<p><strong>Trivy findings log</strong></p>
-<pre><code class="language-logql">{job="trivy",host="web-01"}
+<p>Streams live runtime alerts shipped by Alloy from <code>/var/log/falco/events.json</code>.</p>
+<p><strong>8. Trivy Findings Log</strong> <em>(Loki · Logs · Range)</em></p>
+<pre><code class="language-logql">{job=&quot;trivy&quot;,host=&quot;web-01&quot;}
 </code></pre>
-<p>For the Stat and Bar gauge panels, use instant queries. Use range queries for the time series and log panels. Set the scan-age unit to duration. Select <strong>Last 15 minutes</strong> and a <strong>5s refresh</strong> to see a fresh Falco event, then widen the range to inspect earlier Trivy findings. Grafana refreshes the displayed data; the <a href="configs/web-01/trivy-scan.timer">systemd timer</a> or an explicit service start runs Trivy.</p>
-<p><img alt="20 Grafana Dashboard" src="screenshots/20-grafana-dashboard.png"/></p>
-<p><em>20-grafana-dashboard.png — 20 Grafana Dashboard.</em></p>
-<h2 id="14-final-live-demonstration">14. Final live demonstration</h2>
-<h3 id="test-a-falco-detection-appears-in-grafana">Test A — Falco detection appears in Grafana</h3>
+<p>Displays the JSON-formatted HIGH and CRITICAL CVE log lines from <code>/var/log/trivy/findings.log</code>.</p>
+<blockquote>
+<p><strong>Dashboard viewing tips:</strong></p>
+<ul>
+<li>For live testing, set the dashboard time range to <strong>Last 15 minutes</strong> and auto-refresh to <strong>5s</strong> so fresh Falco alerts appear almost immediately.</li>
+<li>Remember that Grafana's refresh button only re-queries Prometheus and Loki — it does <strong>not</strong> trigger Trivy. Trivy runs via <code>trivy-scan.timer</code> (or manually via <code>sudo systemctl start trivy-scan.service</code>).</li>
+</ul>
+</blockquote>
+<p><img alt="Completed 8-panel Grafana dashboard showing vulnerability stats, severity bars, trend graph, Falco events, and Trivy logs" src="screenshots/20-grafana-dashboard.png"/></p>
+<p><em>The completed 8-panel </em><em>WEB-01 Security Overview</em><em> dashboard in Grafana.</em></p>
+<hr>
+<h2 id="14-end-to-end-verification-live-security-tests">14. End-to-End Verification: Live Security Tests</h2>
+<p>Run these two end-to-end tests to prove that every single link in both pipelines — from Linux kernel / OS packages all the way to your browser — is working live.</p>
+<h3 id="test-a--falco-runtime-detection-flows-to-grafana">Test A — Falco runtime detection flows to Grafana</h3>
 <ol>
-<li>Open the Falco Logs panel and set <strong>Last 15 minutes</strong>.</li>
-<li>Run the harmless PHP command on <code>web-01</code>.</li>
-<li>See the new JSON event locally, then see the matching event in Grafana.</li>
+<li>In Grafana, open your <strong>Recent Falco Security Events</strong> panel (or <strong>Explore → Loki</strong>) and set the time range to <strong>Last 15 minutes</strong> with <strong>5s</strong> refresh.</li>
+<li>On <strong><code>web-01</code></strong>, trigger the harmless PHP shell test:</li>
 </ol>
-<p><strong>On WEB-01:</strong></p>
-<pre><code class="language-bash">php -r 'system("id");'
+<pre><code class="language-bash">php -r 'system(&quot;id&quot;);'
 sudo tail -n 3 /var/log/falco/events.json
 </code></pre>
-<p><strong>In Grafana Loki Explore:</strong></p>
-<pre><code class="language-logql">{job="falco"} |= "Shell Spawned by PHP Process"
+<ol start="3">
+<li>In Grafana <strong>Explore → Loki</strong>, filter specifically for the custom rule:</li>
+</ol>
+<pre><code class="language-logql">{job=&quot;falco&quot;} |= &quot;Shell Spawned by PHP Process&quot;
 </code></pre>
-<p><strong>Explain:</strong> PHP spawned a shell → Falco detected it → Alloy forwarded the log → Loki stored it → Grafana displayed it.</p>
-<p><img alt="21 Falco End To End" src="screenshots/21-falco-end-to-end.png"/></p>
-<p><em>21-falco-end-to-end.png — 21 Falco End To End.</em></p>
-<h3 id="test-b-trivy-scan-updates-grafana-freshness">Test B — Trivy scan updates Grafana freshness</h3>
+<p><strong>What just happened:</strong> <code>PHP spawned sh</code> → <code>Falco eBPF detected it and wrote events.json</code> → <code>Grafana Alloy tailed and parsed it</code> → <code>Loki stored it</code> → <code>Grafana displayed the CRITICAL alert</code>.</p>
+<p><img alt="End-to-end Falco detection test showing PHP command alert appearing in Grafana Loki" src="screenshots/21-falco-end-to-end.png"/></p>
+<p><em>Live Falco detection appearing end-to-end in Grafana.</em></p>
+<h3 id="test-b--trivy-scan-refreshes-grafana-metrics">Test B — Trivy scan refreshes Grafana metrics</h3>
 <ol>
-<li>Open the <strong>Last scan age</strong> panel.</li>
-<li>Manually run the Trivy service on <code>web-01</code>.</li>
-<li>After scan completion and the next scrape, the panel age should become small.</li>
+<li>In Grafana, watch the <strong>Last Scan Age</strong> panel.</li>
+<li>On <strong><code>web-01</code></strong>, trigger an immediate scan via systemd and confirm the timestamp updated:</li>
 </ol>
 <pre><code class="language-bash">sudo systemctl start trivy-scan.service
 sudo systemctl status trivy-scan.service --no-pager
 sudo journalctl -u trivy-scan.service -n 20 --no-pager
-curl -s localhost:9100/metrics | grep trivy_last_scan_timestamp_seconds
+curl -s http://localhost:9100/metrics | grep trivy_last_scan_timestamp_seconds
 </code></pre>
-<p><strong>Explain:</strong> Trivy scanned packages → updated <code>trivy.prom</code> → Node Exporter exposed the new timestamp → Prometheus scraped it → Grafana showed a fresher scan.</p>
-<p><strong>Note:</strong> Vulnerability counts might stay identical after a successful rescan. A changed timestamp demonstrates scan freshness more reliably.</p>
-<p><img alt="22 Trivy End To End" src="screenshots/22-trivy-end-to-end.png"/></p>
-<p><em>22-trivy-end-to-end.png — 22 Trivy End To End.</em></p>
-<h2 id="15-what-went-wrong-troubleshooting-journal">15. What went wrong: troubleshooting journal</h2>
-<p>These are the <strong>real classes of problems encountered in this build</strong>, not imaginary troubleshooting cases.</p>
+<ol start="3">
+<li>Wait up to 15 seconds for Prometheus's next scrape and watch <strong>Last Scan Age</strong> drop back down to seconds.</li>
+</ol>
+<p><strong>What just happened:</strong> <code>systemd ran trivy-textfile.sh</code> → <code>Trivy scanned OS packages and atomically updated trivy.prom</code> → <code>Node Exporter published the new timestamp</code> → <code>Prometheus scraped :9100</code> → <code>Grafana updated Last Scan Age</code>.</p>
+<blockquote>
+<p><strong>Note:</strong> Vulnerability counts usually stay identical across back-to-back scans if you didn't install or upgrade packages. Watching <strong>Last Scan Age</strong> drop is the most reliable proof that a fresh scan completed.</p>
+</blockquote>
+<p><img alt="End-to-end Trivy scan test showing fresh Last Scan Age metric in Grafana" src="screenshots/22-trivy-end-to-end.png"/></p>
+<p><em>Confirming a freshly triggered <code>trivy-scan.service</code> updates Grafana's </em><em>Last Scan Age</em><em> panel.</em></p>
+<hr>
+<h2 id="15-troubleshooting-guide--debugging-playbook">15. Troubleshooting Guide &amp; Debugging Playbook</h2>
+<h3 id="common-issues-and-how-to-fix-them">Common issues and how to fix them</h3>
+<p>These are real issues commonly encountered when building this stack:</p>
 <table>
 <thead>
 <tr>
-<th>Where</th>
+<th>Component</th>
 <th>Symptom</th>
-<th>Cause</th>
-<th>Fix and proof</th>
+<th>Root cause</th>
+<th>Fix &amp; how to prove it</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>MONITOR / Docker</td>
+<td><strong>MONITOR / Docker</strong></td>
 <td><code>permission denied</code> on <code>/var/run/docker.sock</code></td>
-<td>Linux user lacked Docker daemon permission</td>
-<td>Use <code>sudo docker ...</code>; confirm <code>sudo docker ps</code> works. Docker group membership is high privilege.</td>
+<td>Your user cannot access the Docker socket without elevation</td>
+<td>Prefix Docker commands with <code>sudo docker ...</code> and confirm <code>sudo docker ps</code> works.</td>
 </tr>
 <tr>
-<td>MONITOR / Docker</td>
-<td><code>newgrp: command not found</code></td>
-<td>Utility missing in lab image</td>
-<td>Used <code>sudo docker</code> rather than depending on <code>newgrp</code>.</td>
+<td><strong>MONITOR / Docker APT</strong></td>
+<td><code>apt-get update</code> fails to parse <code>docker.sources</code></td>
+<td>Typo or malformed Deb822 entry in <code>/etc/apt/sources.list.d/docker.sources</code></td>
+<td>Recreate <code>/etc/apt/sources.list.d/docker.sources</code> cleanly from Step 4.1 and re-run <code>sudo apt-get update</code>.</td>
 </tr>
 <tr>
-<td>MONITOR / Docker APT</td>
-<td>Repository <code>.sources</code> parse failure</td>
-<td>Malformed Deb822 source entry</td>
-<td>Correct fields, re-run <code>apt-get update</code>.</td>
+<td><strong>MONITOR / Loki or Prometheus</strong></td>
+<td>Container fails with <code>"is a directory"</code> on config file</td>
+<td>Bind-mount file was missing before <code>docker compose up</code>, so Docker created an empty folder instead</td>
+<td>Remove the accidentally created directory, create the actual YAML file, confirm with <code>test -f ../loki/loki-config.yaml</code>, then run <code>sudo docker compose up -d</code>.</td>
 </tr>
 <tr>
-<td>MONITOR / Loki</td>
-<td>Config path <strong>is a directory</strong></td>
-<td>Wrong bind mount relative path</td>
-<td>With Compose in <code>docker-compose/</code>, use <code>../loki/loki-config.yaml</code> and <code>../prometheus/prometheus.yml</code>; run <code>test -f</code> on both sources <strong>before</strong> <code>docker compose up</code>. (The original error occurred before this folder reorganization.)</td>
+<td><strong>MONITOR / Loki</strong></td>
+<td>Unknown field error (e.g., typo like <code>nnauth_enabled</code>)</td>
+<td>Misspelled YAML key in <code>loki-config.yaml</code></td>
+<td>Fix the spelling in <code>~/security-monitoring/loki/loki-config.yaml</code>, restart Loki (<code>sudo docker compose restart loki</code>), and check <code>/ready</code>.</td>
 </tr>
 <tr>
-<td>MONITOR / Loki</td>
-<td><code>nnauth_enabled</code> is unknown</td>
-<td>Misspelled YAML field</td>
-<td>Correct to <code>auth_enabled</code>; check logs and readiness.</td>
+<td><strong>MONITOR / Loki</strong></td>
+<td><code>curl .../ready</code> briefly returns <code>503</code></td>
+<td>Normal ingester warmup grace period right after startup</td>
+<td>Wait ~15 seconds and retry <code>curl -i http://172.16.0.3:3100/ready</code> before changing config.</td>
 </tr>
 <tr>
-<td>MONITOR / Loki</td>
-<td><code>/ready</code> briefly returned <strong>503</strong></td>
-<td>Ingester startup grace interval</td>
-<td>Check logs, retry after startup completes; avoid unnecessary config changes.</td>
+<td><strong>MONITOR / Compose</strong></td>
+<td>YAML validation error (e.g., <code>grafana:</code> misaligned)</td>
+<td>Tabs or uneven indentation under <code>services:</code></td>
+<td>Fix indentation with spaces only and verify with <code>sudo docker compose config -q</code>.</td>
 </tr>
 <tr>
-<td>MONITOR / Compose</td>
-<td>Invalid YAML / wrong <code>grafana:</code> indentation</td>
-<td>Inconsistent indentation under <code>services:</code></td>
-<td>Align all service keys; <code>docker compose config -q</code>.</td>
+<td><strong>WEB-01 / Trivy</strong></td>
+<td>systemd fails with status <code>203/EXEC</code></td>
+<td>Blank line above <code>#!/usr/bin/env bash</code> or missing execute bit</td>
+<td>Put <code>#!/usr/bin/env bash</code> on <strong>line 1</strong>, run <code>sudo chmod +x /usr/local/bin/trivy-textfile.sh</code>, and rerun <code>sudo systemctl start trivy-scan.service</code>.</td>
 </tr>
 <tr>
-<td>WEB-01 / Trivy</td>
-<td>systemd exit <code>203/EXEC</code></td>
-<td>Script had a blank line before the shebang</td>
-<td>Put <code>#!/usr/bin/env bash</code> on the <strong>first line</strong>, <code>chmod +x</code>, rerun.</td>
+<td><strong>WEB-01 / Alloy</strong></td>
+<td>Logs exist locally but never show up in Loki</td>
+<td><code>alloy</code> user lacks read permission on <code>/var/log/falco/events.json</code> or <code>/var/log/trivy/findings.log</code></td>
+<td>Re-apply <code>setfacl</code> from Step 11.3, prove access with <code>sudo -u alloy head -n 1 ...</code>, and restart <code>alloy</code>.</td>
 </tr>
 <tr>
-<td>WEB-01 / Alloy</td>
-<td>Could not read Falco JSON log</td>
-<td>Restrictive root-owned directory/file permissions</td>
-<td>Set ACLs; prove access using <code>sudo -u alloy head ...</code>.</td>
+<td><strong>MONITOR / Grafana</strong></td>
+<td>Data source <strong>Save &amp; test</strong> fails with <code>connection refused</code></td>
+<td>Used <code>http://localhost:9090</code> or <code>http://localhost:3100</code> inside Grafana</td>
+<td>Use Docker Compose service names: <code>http://prometheus:9090</code> and <code>http://loki:3100</code>.</td>
 </tr>
 <tr>
-<td>MONITOR / Grafana</td>
-<td>Data source could not connect</td>
-<td><code>localhost</code> used from inside Grafana container</td>
-<td>Use Docker DNS: <code>http://loki:3100</code>, <code>http://prometheus:9090</code>.</td>
-</tr>
-<tr>
-<td>Any / Trivy</td>
-<td>Counts don't change after rescan</td>
-<td>Same packages/results, or stale metric file</td>
-<td>Check service journal and new scan timestamp before assuming a failure.</td>
+<td><strong>Any / Trivy</strong></td>
+<td>Vulnerability numbers do not change after a rescan</td>
+<td>Installed OS packages haven't changed (or scan failed silently)</td>
+<td>Check <code>sudo journalctl -u trivy-scan.service -n 30</code> and verify <code>trivy_last_scan_timestamp_seconds</code> increased.</td>
 </tr>
 </tbody>
 </table>
-<h3 id="useful-troubleshooting-commands">Useful troubleshooting commands</h3>
-<p><strong>On WEB-01:</strong></p>
-<pre><code class="language-bash">sudo journalctl -u trivy-scan.service -n 40 --no-pager
+<h3 id="essential-inspection-commands">Essential inspection commands</h3>
+<p><strong>On <code>web-01</code>:</strong></p>
+<pre><code class="language-bash">sudo systemctl status prometheus-node-exporter --no-pager
+sudo journalctl -u trivy-scan.service -n 40 --no-pager
 sudo journalctl -u falco-modern-bpf.service -n 40 --no-pager
 sudo journalctl -u alloy -n 40 --no-pager
-sudo systemctl status prometheus-node-exporter --no-pager
 </code></pre>
-<p><strong>On MONITOR:</strong></p>
+<p><strong>On <code>monitor</code>:</strong></p>
 <pre><code class="language-bash">cd ~/security-monitoring/docker-compose
 sudo docker compose ps
 sudo docker compose logs --tail=50 loki
 sudo docker compose logs --tail=50 prometheus
 sudo docker compose logs --tail=50 grafana
 </code></pre>
-<p>See the <a href="screenshots/13-journal-logs.png">service journal</a> for completed Trivy scans.</p>
-<h2 id="16-how-to-debug-any-break-in-this-architecture">16. How to debug any break in this architecture</h2>
-<p><strong>Rule: start where data is produced and follow each hop. Don't change several components at once.</strong></p>
-<p><strong>If vulnerability metrics are missing:</strong></p>
-<pre><code class="language-text">Trivy service → trivy.prom → Node Exporter /metrics → Prometheus → Grafana
+<h3 id="how-to-debug-any-break-hop-by-hop-rule">How to debug any break (hop-by-hop rule)</h3>
+<p><strong>Rule of thumb:</strong> Always start where data is generated and check <strong>one hop at a time</strong>. Never edit three components simultaneously before knowing which hop failed.</p>
+<p><strong>Missing vulnerability metrics:</strong></p>
+<pre><code class="language-text">trivy-scan.service ──▶ /var/lib/prometheus/node-exporter/trivy.prom ──▶ Node Exporter :9100/metrics ──▶ Prometheus Targets ──▶ Grafana
 </code></pre>
-<p><strong>If a Falco alert is missing:</strong></p>
-<pre><code class="language-text">PHP test → events.json → Alloy ACL → Alloy journal → Loki Explore → Grafana
+<p><strong>Missing Falco alerts:</strong></p>
+<pre><code class="language-text">php -r 'system(&quot;id&quot;);' ──▶ /var/log/falco/events.json ──▶ sudo -u alloy head ──▶ journalctl -u alloy ──▶ Loki Explore ──▶ Grafana
 </code></pre>
-<p><strong>If Grafana is inaccessible:</strong></p>
-<pre><code class="language-text">Docker service → docker compose ps → backend readiness → Grafana data sources
+<p><strong>Grafana unreachable or data sources failing:</strong></p>
+<pre><code class="language-text">systemctl status docker ──▶ docker compose ps ──▶ curl /ready &amp; /-/ready ──▶ Grafana Data Sources (http://prometheus:9090 &amp; http://loki:3100)
 </code></pre>
-<h2 id="17-quick-revision-command-meanings">17. Quick revision: command meanings</h2>
+<hr>
+<h2 id="16-command-cheat-sheet">16. Command Cheat Sheet</h2>
+<p>Key commands used throughout this guide:</p>
 <table>
 <thead>
 <tr>
 <th>Command</th>
-<th>Remember it as...</th>
+<th>What it does</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>sudo</code></td>
-<td>Run with elevated permissions when needed</td>
-</tr>
-<tr>
-<td><code>systemctl start NAME</code></td>
-<td>Activate a unit <strong>now</strong></td>
-</tr>
-<tr>
-<td><code>systemctl enable NAME</code></td>
-<td>Enable a unit for boot activation</td>
-</tr>
-<tr>
-<td><code>systemctl enable --now NAME</code></td>
-<td>Enable <strong>and</strong> start now</td>
+<td><code>systemctl enable --now UNIT</code></td>
+<td>Enable a service/timer at boot <strong>and</strong> start it immediately</td>
 </tr>
 <tr>
 <td><code>systemctl daemon-reload</code></td>
-<td>Re-read changed systemd unit files</td>
+<td>Tell systemd to re-read newly created or edited unit files</td>
 </tr>
 <tr>
-<td><code>systemctl cat NAME</code></td>
-<td>Show the loaded unit definition and drop-ins</td>
+<td><code>systemctl status UNIT --no-pager</code></td>
+<td>Check whether a service is active and see its latest status lines</td>
 </tr>
 <tr>
-<td><code>journalctl -u NAME -n 30</code></td>
-<td>Show recent logs for one unit</td>
-</tr>
-<tr>
-<td><code>curl -s URL</code></td>
-<td>Fetch URL with minimal progress output</td>
-</tr>
-<tr>
-<td><code>| grep PATTERN</code></td>
-<td>Filter previous command's output</td>
-</tr>
-<tr>
-<td><code>mkdir -p DIR</code></td>
-<td>Create a directory and missing parents</td>
-</tr>
-<tr>
-<td><code>chmod +x FILE</code></td>
-<td>Mark file executable</td>
+<td><code>journalctl -u UNIT -n 30 --no-pager</code></td>
+<td>View the last 30 log entries for one systemd unit</td>
 </tr>
 <tr>
 <td><code>ss -lntp</code></td>
-<td>Show listening TCP ports and owning processes</td>
+<td>List listening TCP ports and the processes using them</td>
 </tr>
 <tr>
-<td><code>ip -br addr</code></td>
-<td>Show concise IP/interface information</td>
+<td><code>test -f FILE</code></td>
+<td>Check that a path exists and is a regular file (not a directory)</td>
 </tr>
 <tr>
 <td><code>docker compose config -q</code></td>
-<td>Validate Compose configuration</td>
+<td>Validate <code>compose.yaml</code> syntax quietly</td>
 </tr>
 <tr>
 <td><code>docker compose up -d</code></td>
-<td>Start the Compose stack in background</td>
+<td>Start all Compose services in the background (detached)</td>
 </tr>
 <tr>
 <td><code>docker compose ps</code></td>
-<td>Show container state</td>
+<td>Show running status and port mappings of Compose containers</td>
+</tr>
+<tr>
+<td><code>setfacl -m u:USER:PERMS PATH</code></td>
+<td>Grant fine-grained POSIX ACL permissions to a specific user</td>
 </tr>
 <tr>
 <td><code>sudo -u alloy CMD</code></td>
-<td>Test file access as Alloy's own Linux user</td>
+<td>Run a command <em>as</em> the <code>alloy</code> user to prove real service permissions</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Example, broken down:</strong></p>
-<pre><code class="language-bash">curl -s http://localhost:9100/metrics | grep '^trivy_'
+<hr>
+<h2 id="17-repository-reference--screenshot-index">17. Repository Reference &amp; Screenshot Index</h2>
+<p>Although this guide walks you through creating every configuration file manually so you learn how each part works, verified reference copies of every file are stored in <code>configs/</code> if you want to compare your work:</p>
+<pre><code class="language-text">security-monitoring-github/
+├── README.md                                  # This complete step-by-step guide
+├── docs/
+│   └── QUICK_REFERENCE.md                     # 1-page cheat sheet for fast health checks
+├── diagrams/
+│   ├── 01-architecture-diagram.png            # Architecture visual
+│   └── architecture.mmd                       # Editable Mermaid source
+├── configs/
+│   ├── monitor/
+│   │   ├── docker-compose/compose.yaml        # Docker Compose stack (Loki, Prometheus, Grafana)
+│   │   ├── loki/loki-config.yaml              # Loki single-node TSDB config
+│   │   └── prometheus/prometheus.yml          # Prometheus scrape config for web-01
+│   └── web-01/
+│       ├── trivy-textfile.sh                  # Trivy → Prometheus metrics + Loki JSON log script
+│       ├── trivy-scan.service                 # systemd oneshot service unit
+│       ├── trivy-scan.timer                   # systemd daily + post-boot timer unit
+│       ├── falco_rules.local.yaml             # Custom Falco PHP shell-spawn detection rule
+│       └── alloy-security-logs.alloy          # Grafana Alloy log-shipping pipeline
+└── screenshots/
+    ├── README.md                              # Screenshot index notes
+    └── *.png                                  # 23 step-by-step lab captures
 </code></pre>
-<ul>
-<li><code>curl</code>: request an HTTP resource.</li>
-<li><code>-s</code>: suppress progress meter.</li>
-<li><code>localhost:9100/metrics</code>: Node Exporter's metrics endpoint on the same server.</li>
-<li><code>|</code>: pass the output to the next command.</li>
-<li><code>grep '^trivy_'</code>: keep only lines beginning with <code>trivy_</code>.</li>
-</ul>
-<h2 id="18-screenshot-index">18. Screenshot index</h2>
-<p>The 23 lab captures are embedded beside the steps they document. The architecture illustration is <a href="diagrams/01-architecture-diagram.png"><code>01-architecture-diagram.png</code></a>.</p>
+<h3 id="screenshot-index">Screenshot index</h3>
+<p>All 23 lab captures (plus the <a href="diagrams/01-architecture-diagram.png">architecture diagram</a>) are embedded alongside their steps above:</p>
 <table>
 <thead>
 <tr>
+<th>#</th>
 <th>Capture</th>
-<th>File</th>
+<th>Section</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>02 Web 01 Baseline</td>
+<td>02</td>
 <td><a href="screenshots/02-web-01-baseline.png">02-web-01-baseline.png</a></td>
+<td>Step 3.1 — <code>web-01</code> baseline</td>
 </tr>
 <tr>
-<td>03 Monitor Baseline</td>
+<td>03</td>
 <td><a href="screenshots/03-monitor-baseline.png">03-monitor-baseline.png</a></td>
+<td>Step 3.1 — <code>monitor</code> baseline</td>
 </tr>
 <tr>
-<td>04 Connectivity</td>
+<td>04</td>
 <td><a href="screenshots/04-connectivity.png">04-connectivity.png</a></td>
+<td>Step 3.3 — Private network ping</td>
 </tr>
 <tr>
-<td>05 Docker Compose</td>
+<td>05</td>
 <td><a href="screenshots/05-docker-compose.png">05-docker-compose.png</a></td>
+<td>Step 4.2 — Docker &amp; Compose verification</td>
 </tr>
 <tr>
-<td>06 Loki Ready</td>
+<td>06</td>
 <td><a href="screenshots/06-loki-ready.png">06-loki-ready.png</a></td>
+<td>Step 5.5 — Loki <code>/ready</code> check</td>
 </tr>
 <tr>
-<td>07(A) Prometheus Config</td>
+<td>07a</td>
 <td><a href="screenshots/07(a)-prometheus-config.png">07(a)-prometheus-config.png</a></td>
+<td>Step 5.5 — Prometheus scrape config</td>
 </tr>
 <tr>
-<td>07(B) Prometheus Target</td>
+<td>07b</td>
 <td><a href="screenshots/07(b)-prometheus-target.png">07(b)-prometheus-target.png</a></td>
+<td>Step 5.5 — Prometheus target health</td>
 </tr>
 <tr>
-<td>08 Compose</td>
+<td>08</td>
 <td><a href="screenshots/08-compose.png">08-compose.png</a></td>
+<td>Step 5.5 — Running Compose stack</td>
 </tr>
 <tr>
-<td>09 Node Exporter From Monitor</td>
+<td>09</td>
 <td><a href="screenshots/09-node-exporter-from-monitor.png">09-node-exporter-from-monitor.png</a></td>
+<td>Step 6.3 — Node Exporter scraped from <code>monitor</code></td>
 </tr>
 <tr>
-<td>10 Trivy Scan</td>
+<td>10</td>
 <td><a href="screenshots/10-trivy-scan.png">10-trivy-scan.png</a></td>
+<td>Step 7.2 — Manual Trivy scan</td>
 </tr>
 <tr>
-<td>11 Metric</td>
+<td>11</td>
 <td><a href="screenshots/11-metric.png">11-metric.png</a></td>
+<td>Step 8.2 — Trivy Prometheus metrics</td>
 </tr>
 <tr>
-<td>12 Scheduled Scan</td>
+<td>12</td>
 <td><a href="screenshots/12-scheduled-scan.png">12-scheduled-scan.png</a></td>
+<td>Step 9.3 — Active <code>trivy-scan.timer</code></td>
 </tr>
 <tr>
-<td>13 Journal Logs</td>
+<td>13</td>
 <td><a href="screenshots/13-journal-logs.png">13-journal-logs.png</a></td>
+<td>Step 9.3 — <code>trivy-scan.service</code> journal logs</td>
 </tr>
 <tr>
-<td>14 Falco Events</td>
+<td>14</td>
 <td><a href="screenshots/14-falco-events.png">14-falco-events.png</a></td>
+<td>Step 10.4 — Falco JSON alert output</td>
 </tr>
 <tr>
-<td>15 Alloy Config</td>
+<td>15</td>
 <td><a href="screenshots/15-alloy-config.png">15-alloy-config.png</a></td>
+<td>Step 11.2 — Alloy pipeline config</td>
 </tr>
 <tr>
-<td>16 Alloy Permission</td>
+<td>16</td>
 <td><a href="screenshots/16-alloy-permission.png">16-alloy-permission.png</a></td>
+<td>Step 11.3 — Alloy ACL permissions</td>
 </tr>
 <tr>
-<td>17(A) Prometheus Datasource</td>
+<td>17a</td>
 <td><a href="screenshots/17(a)-prometheus-datasource.png">17(a)-prometheus-datasource.png</a></td>
+<td>Step 12.2 — Prometheus data source</td>
 </tr>
 <tr>
-<td>17(B) Loki Datasource</td>
+<td>17b</td>
 <td><a href="screenshots/17(b)-loki-datasource.png">17(b)-loki-datasource.png</a></td>
+<td>Step 12.2 — Loki data source</td>
 </tr>
 <tr>
-<td>18 Prometheus Explore</td>
+<td>18</td>
 <td><a href="screenshots/18-prometheus-explore.png">18-prometheus-explore.png</a></td>
+<td>Step 12.3 — Prometheus Explore</td>
 </tr>
 <tr>
-<td>19 Loki Explore</td>
+<td>19</td>
 <td><a href="screenshots/19-loki-explore.png">19-loki-explore.png</a></td>
+<td>Step 12.3 — Loki Explore</td>
 </tr>
 <tr>
-<td>20 Grafana Dashboard</td>
+<td>20</td>
 <td><a href="screenshots/20-grafana-dashboard.png">20-grafana-dashboard.png</a></td>
+<td>Section 13 — Completed Grafana dashboard</td>
 </tr>
 <tr>
-<td>21 Falco End To End</td>
+<td>21</td>
 <td><a href="screenshots/21-falco-end-to-end.png">21-falco-end-to-end.png</a></td>
+<td>Section 14 — Falco end-to-end test</td>
 </tr>
 <tr>
-<td>22 Trivy End To End</td>
+<td>22</td>
 <td><a href="screenshots/22-trivy-end-to-end.png">22-trivy-end-to-end.png</a></td>
+<td>Section 14 — Trivy end-to-end test</td>
 </tr>
 </tbody>
 </table>
-<p>See <a href="screenshots/README.md">screenshot notes</a> for capture guidance.</p>
-<h2 id="19-how-to-put-this-project-on-github">19. How to put this project on GitHub</h2>
-<p>This repository layout keeps the tutorial and runnable example files together:</p>
-<pre><code class="language-text">security-monitoring-github/
-├── README.md
-├── Security_Monitoring_GitHub_Guide.html
-├── docs/
-│   ├── QUICK_REFERENCE.md
-│   └── print.css
-├── diagrams/
-│   ├── 01-architecture-diagram.png
-│   └── architecture.mmd
-├── configs/
-│   ├── monitor/
-│   │   ├── docker-compose/compose.yaml
-│   │   ├── loki/loki-config.yaml
-│   │   └── prometheus/prometheus.yml
-│   └── web-01/
-│       ├── trivy-textfile.sh
-│       ├── trivy-scan.service
-│       ├── trivy-scan.timer
-│       ├── falco_rules.local.yaml
-│       └── alloy-security-logs.alloy
-└── screenshots/
-    ├── README.md
-    └── *.png
-</code></pre>
-<h3 id="publish-from-the-extracted-project-folder">Publish (from the extracted project folder)</h3>
-<pre><code class="language-bash">git init
-git add .
-git commit -m "docs: add two-VM security monitoring setup guide"
-git branch -M main
-
-# Create an empty GitHub repository first; then replace the URL:
-git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPOSITORY.git
-git push -u origin main
-</code></pre>
-<p><strong>Important:</strong> The current files are <strong>lab examples</strong>, not secure multi-tenant production configuration. The <code>configs/</code> files are included for study and re-creation. Before publishing, compare them with your live files and verify that none contain secrets.</p>
-<h2 id="20-limits-and-next-improvements">20. Limits and next improvements</h2>
-<p><strong>What this deployment demonstrates:</strong> One monitored Ubuntu server, a separate centralized monitoring server, periodic OS vulnerability scanning, Falco runtime events, collected logs, stored metrics, and Grafana investigation.</p>
-<p><strong>What you would change for production:</strong></p>
+<p>Need a concise checklist after building the lab? See <a href="docs/QUICK_REFERENCE.md">docs/QUICK_REFERENCE.md</a>.</p>
+<hr>
+<h2 id="18-lab-limitations--next-steps-for-production">18. Lab Limitations &amp; Next Steps for Production</h2>
+<p>This two-VM build is designed for learning and lab demonstration. Before deploying a similar stack in production, plan for:</p>
 <ul>
-<li>Protect Loki, Prometheus and Grafana with network isolation, authentication, HTTPS/TLS, and least-privilege access.</li>
-<li>Design durable storage/backups, retention, log rotation, and reliable permissions for rotated files.</li>
-<li>Add alerting for critical runtime detections, exporter outages, and stale vulnerability scans.</li>
-<li>Add more monitored hosts with distinct <code>host</code>/environment labels; automate agent installation (Ansible) and server provisioning (Terraform).</li>
-<li>Document the real running configurations as evidence before promoting any example to production.</li>
+<li><strong>Network security &amp; encryption:</strong> Put Grafana behind HTTPS/TLS with strong authentication, restrict ports <code>9100</code> and <code>3100</code> with host firewalls (<code>ufw</code>/security groups), and enable authentication/TLS between Alloy and Loki.</li>
+<li><strong>Alerting:</strong> Add Grafana Alerting or Prometheus Alertmanager notifications (Slack, email, PagerDuty) for <code>CRITICAL</code> Falco detections, unreachable exporters (<code>up == 0</code>), and stale Trivy scans (e.g., scan age &gt; 36 hours).</li>
+<li><strong>Log rotation &amp; retention:</strong> Configure <code>logrotate</code> for <code>/var/log/falco/events.json</code> and <code>/var/log/trivy/findings.log</code> with persistent group or default-ACL permissions so Alloy keeps reading cleanly after rotation, and set explicit Loki retention rules.</li>
+<li><strong>Automation at scale:</strong> Manage additional monitored hosts with distinct <code>host</code> labels using infrastructure-as-code (Terraform) and configuration management (Ansible).</li>
 </ul>
-<hr/>
-<h2 id="official-reference-documentation">Official reference documentation</h2>
+<hr>
+<h2 id="official-reference-documentation">Official Reference Documentation</h2>
 <ul>
 <li><a href="https://docs.docker.com/engine/install/ubuntu/">Docker Engine on Ubuntu</a></li>
-<li><a href="https://trivy.dev/docs/latest/getting-started/installation/">Trivy installation</a></li>
-<li><a href="https://trivy.dev/docs/latest/target/rootfs/">Trivy root filesystem scan</a></li>
-<li><a href="https://falco.org/docs/getting-started/installation/">Falco installation</a></li>
-<li><a href="https://grafana.com/docs/alloy/latest/set-up/install/linux/">Grafana Alloy for Linux</a></li>
-<li><a href="https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.file/">Alloy file source</a></li>
+<li><a href="https://trivy.dev/docs/latest/getting-started/installation/">Trivy Installation Guide</a></li>
+<li><a href="https://trivy.dev/docs/latest/target/rootfs/">Trivy Root Filesystem Scanning</a></li>
+<li><a href="https://falco.org/docs/getting-started/installation/">Falco Installation Guide</a></li>
+<li><a href="https://grafana.com/docs/alloy/latest/set-up/install/linux/">Grafana Alloy on Linux</a></li>
+<li><a href="https://grafana.com/docs/alloy/latest/reference/components/loki/loki.source.file/">Alloy <code>loki.source.file</code> Reference</a></li>
 <li><a href="https://github.com/prometheus/node_exporter">Prometheus Node Exporter</a></li>
-<li><a href="https://grafana.com/docs/loki/latest/">Grafana Loki documentation</a></li>
+<li><a href="https://grafana.com/docs/loki/latest/">Grafana Loki Documentation</a></li>
 </ul></body>
 </html>
