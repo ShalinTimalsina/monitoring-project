@@ -1,0 +1,11 @@
+[Unit]
+Description=Trivy scan exported as Prometheus metrics
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/trivy-textfile.sh
+
+
+
+

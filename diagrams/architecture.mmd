@@ -1,0 +1,17 @@
+flowchart LR
+  subgraph WEB["WEB-01 · 172.16.0.2 · Ubuntu"]
+    TIMER["systemd timer + service"] -->|"starts"| TRIVY["Trivy scan script"]
+    TRIVY -->|"writes trivy.prom"| NODE["Node Exporter :9100"]
+    TRIVY -->|"findings.log"| ALLOY["Grafana Alloy"]
+    FALCO["Falco · modern eBPF"] -->|"events.json"| ALLOY
+  end
+  subgraph MON["MONITOR · 172.16.0.3 · Docker Compose"]
+    PROM["Prometheus :9090"]
+    LOKI["Loki :3100"]
+    GRAF["Grafana :3000"]
+    GRAF -->|"PromQL queries"| PROM
+    GRAF -->|"LogQL queries"| LOKI
+  end
+  PROM -->|"HTTP GET /metrics every 15s"| NODE
+  ALLOY -->|"HTTP POST logs"| LOKI
+  ADMIN["Security analyst"] --> GRAF

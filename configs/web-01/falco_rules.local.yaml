@@ -1,0 +1,15 @@
+- rule: Shell Spawned by PHP Process
+  desc: Detect shell execution initiated by PHP or Apache
+  condition: >
+    evt.type in (execve, execveat) and
+    proc.name in (sh, bash, dash) and
+    proc.pname in (php, php-fpm8.3, php-fpm8.4, php-cgi, apache2)
+  output: >
+    PHP shell execution detected
+    (user=%user.name parent=%proc.pname
+    process=%proc.name command=%proc.cmdline)
+  priority: CRITICAL
+  tags: [php, webserver, execution]
+
+
+

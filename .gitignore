@@ -1,0 +1,13 @@
+# Keep secrets, actual raw logs, credentials, and scans out of Git history.
+.env
+.env.*
+*.key
+*.pem
+*.p12
+secrets/
+private/
+reports/
+*.log
+*.db
+*.sqlite
+.DS_Store

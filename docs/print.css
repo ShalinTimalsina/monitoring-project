@@ -1,0 +1,28 @@
+@page { size: A4; margin: 17mm 17mm 16mm 17mm;
+  @bottom-center { content: "Security Monitoring — WEB-01 + MONITOR   •   " counter(page); color: #708397; font-size: 8pt; }}
+html {font-size: 10pt;}
+body {font-family: "DejaVu Sans", "Liberation Sans", sans-serif; line-height: 1.47; color: #213448; max-width: none;}
+h1,h2,h3 {font-family:"DejaVu Sans",sans-serif; color:#17334e; line-height:1.2; page-break-after:avoid;}
+h1 {font-size:23pt; margin-top:0; margin-bottom:13pt; padding-bottom:10pt; border-bottom:3px solid #117e91;}
+h2 {font-size:14.5pt; margin-top:21pt; margin-bottom:9pt; padding-bottom:4pt; border-bottom:1px solid #d6e1ea;}
+h3 {font-size:11.2pt; margin-top:13pt; margin-bottom:6pt; color:#117e91;}
+p {margin: 5pt 0 7pt;}
+strong {color:#153a56;}
+a {color:#0d6b82; text-decoration:none;}
+img {max-width:100%;height:auto;}
+figure {margin:11pt 0;}
+blockquote {padding: 8pt 10pt; margin:10pt 0; border-left:3pt solid #117e91; background:#edf7f8; color:#23465c; page-break-inside:avoid;}
+blockquote p {margin:3pt 0;}
+ul,ol {padding-left:16pt;}
+li {margin:3pt 0;}
+table {width:100%; border-collapse:collapse; margin:12pt 0; font-size:8.6pt; page-break-inside:auto;}
+tr {page-break-inside:avoid;}
+th {background:#e7f0f5;color:#18354d;text-align:left;font-weight:700;border-bottom:1pt solid #a9c0cf;}
+td,th {padding:6pt 7pt; border-bottom:.5pt solid #d9e2e8; vertical-align:top; overflow-wrap:anywhere;}
+code {font-family:"DejaVu Sans Mono",monospace;font-size:.87em; background:#edf2f6; padding:1pt 2pt; border-radius:3pt;}
+pre, pre.sourceCode {font-family:"DejaVu Sans Mono",monospace; font-size:7.7pt; line-height:1.38; background:#f3f7fa; border: .75pt solid #ccdbe5; border-left:3pt solid #348e9d; border-radius:5pt; padding:9pt 10pt; margin:10pt 0; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; page-break-inside:auto;}
+pre code {background:transparent; padding:0; border:none; font-size:inherit;}
+code span {white-space:pre-wrap;}
+hr {height:.5pt; background:#d3dee7; border:0;margin:16pt 0;}
+#toc {font-size:9pt;}
+@media print { h2,h3 {break-after:avoid;} img {break-inside:avoid;} }

@@ -1,0 +1,56 @@
+//
+// SECURITY LOG COLLECTION
+//
+
+// 1. Discover the log files
+local.file_match "security_logs" {
+  path_targets = [
+    {
+      "__path__" = "/var/log/falco/events.json",
+      "job"      = "falco",
+      "host"     = "web-01",
+    },
+    {
+      "__path__" = "/var/log/trivy/findings.log",
+      "job"      = "trivy",
+      "host"     = "web-01",
+    },
+  ]
+}
+
+// 2. Read log entries from both files
+loki.source.file "security_logs" {
+  targets    = local.file_match.security_logs.targets
+  forward_to = [loki.process.security_logs.receiver]
+}
+
+// 3. Process and label Falco JSON events
+loki.process "security_logs" {
+
+  stage.match {
+    selector = "{job=\"falco\"}"
+
+    stage.json {
+      expressions = {
+        priority = "priority",
+        rule     = "rule",
+      }
+    }
+
+    stage.labels {
+      values = {
+        priority = "",
+        rule     = "",
+      }
+    }
+  }
+
+  forward_to = [loki.write.monitor.receiver]
+}
+
+// 4. Send logs to Loki
+loki.write "monitor" {
+  endpoint {
+    url = "http://172.16.0.3:3100/loki/api/v1/push"
+  }
+}
